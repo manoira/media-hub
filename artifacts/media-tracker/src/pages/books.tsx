@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Search, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { BookSearch } from "@/components/book-search";
 
 type Status = "want-to-read" | "reading" | "read";
 type Book = {
@@ -61,6 +62,7 @@ export function BooksPage({ view }: { view: "tracking" | "lists" }) {
   const [filter, setFilter] = useState<Status | "all">("all");
   const [page, setPage] = useState(1);
   const [showImport, setShowImport] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
   const [goodreadsFile, setGoodreadsFile] = useState<File>();
   const [storytelFile, setStorytelFile] = useState<File>();
   const queryClient = useQueryClient();
@@ -117,10 +119,16 @@ export function BooksPage({ view }: { view: "tracking" | "lists" }) {
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold tracking-tight">{view === "lists" ? "My lists" : "Books"}</h1>
+        <div className="flex flex-wrap gap-2">
+        <Button aria-expanded={showSearch} onClick={() => setShowSearch(!showSearch)}>
+          <Search className="mr-2 size-4" aria-hidden="true" />Add book
+        </Button>
         <Button variant="outline" aria-expanded={showImport} onClick={() => setShowImport(!showImport)}>
           <Upload className="mr-2 size-4" aria-hidden="true" />Import books
         </Button>
+        </div>
       </header>
+      {showSearch && <BookSearch />}
       {showImport && (
         <form className="space-y-4 rounded-xl border bg-card p-5" onSubmit={(event) => {
           event.preventDefault();
