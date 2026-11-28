@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Search, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,11 @@ type Status = "want-to-read" | "reading" | "read";
 type Book = {
   id: string; title: string; author: string; status: Status;
   isbns: string[]; tags: string[]; sources: string[];
+  openLibrary?: { coverUrl: string | null; authors: string[]; publishers: string[]; publishDate: string; pages: number | null; url: string } | null;
 };
+type Coverage = { total: number; checked: number; matched: number; withCover: number; withoutIsbn: number; failed: number; running: boolean; lastError: string | null };
+const coverageKey = ["books-open-library"] as const;
+const bookAuthor = (book: Book) => book.author || book.openLibrary?.authors.join(", ") || "";
 type ImportSummary = { added: number; updated: number; total: number; ambiguousTitles: number };
 const filters = [
   { value: "want-to-read", label: "Want to read" },
@@ -27,15 +31,17 @@ const localCoverIsbns = new Set([
 ]);
 
 function BookCover({ book }: { book: Book }) {
-  const [failed, setFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const coverIsbn = book.isbns.find((isbn) => localCoverIsbns.has(isbn));
+  const localSrc = coverIsbn ? `${import.meta.env.BASE_URL}books/covers/${coverIsbn}.jpg` : undefined;
+  const remoteSrc = book.openLibrary?.coverUrl;
+  const src = remoteSrc && failedSrc !== remoteSrc ? remoteSrc : localSrc;
   return <div className="relative flex aspect-[2/3] flex-col items-center justify-center gap-3 overflow-hidden border-b bg-gradient-to-br from-primary/15 via-muted to-background p-4 text-center">
     <BookOpen aria-hidden="true" className="size-6 shrink-0 text-primary" />
     <span className="line-clamp-6 font-serif text-lg leading-tight">{book.title}</span>
-    {book.author && <span className="line-clamp-2 text-xs text-muted-foreground">{book.author}</span>}
-    {coverIsbn && !failed && <img alt="" className="absolute inset-0 size-full object-cover"
-      decoding="async" loading="lazy" onError={() => setFailed(true)}
-      src={`${import.meta.env.BASE_URL}books/covers/${coverIsbn}.jpg`} />}
+    {bookAuthor(book) && <span className="line-clamp-2 text-xs text-muted-foreground">{bookAuthor(book)}</span>}
+    {src && failedSrc !== src && <img alt="" className="absolute inset-0 size-full object-cover"
+      decoding="async" loading="lazy" onError={() => setFailedSrc(src)} src={src} />}
   </div>;
 }
 
@@ -58,9 +64,25 @@ export function BooksPage({ view }: { view: "tracking" | "lists" }) {
   const [goodreadsFile, setGoodreadsFile] = useState<File>();
   const [storytelFile, setStorytelFile] = useState<File>();
   const queryClient = useQueryClient();
+  const coverage = useQuery({
+    queryKey: coverageKey, staleTime: 0,
+    queryFn: async () => readResponse<Coverage>(await fetch("/api/books/open-library", { credentials: "include" })),
+    refetchInterval: (query) => query.state.data?.running ? 5000 : false,
+  });
   const library = useQuery({
     queryKey: libraryKey,
+    staleTime: 0, refetchOnWindowFocus: true,
+    refetchInterval: coverage.data?.running ? 15000 : false,
     queryFn: async () => readResponse<Book[]>(await fetch("/api/books", { credentials: "include" })),
+  });
+  useEffect(() => {
+    if (coverage.data?.running === false) void queryClient.invalidateQueries({ queryKey: libraryKey });
+  }, [coverage.data?.running, queryClient]);
+  const syncMutation = useMutation({
+    mutationFn: async () => readResponse(await fetch("/api/books/open-library", {
+      method: "POST", credentials: "include", headers: { "x-media-hub-request": "1" },
+    })),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: coverageKey }); },
   });
   const importMutation = useMutation({
     mutationFn: async () => {
@@ -78,13 +100,14 @@ export function BooksPage({ view }: { view: "tracking" | "lists" }) {
     onSuccess: async () => {
       setPage(1);
       await queryClient.invalidateQueries({ queryKey: libraryKey });
+      await queryClient.invalidateQueries({ queryKey: coverageKey });
     },
   });
   const books = library.data ?? [];
   const term = query.trim().toLocaleLowerCase();
   const filtered = books.filter((book) =>
     (filter === "all" || book.status === filter) &&
-    [book.title, book.author, ...book.tags].join(" ").toLocaleLowerCase().includes(term),
+    [book.title, bookAuthor(book), ...book.tags].join(" ").toLocaleLowerCase().includes(term),
   ).sort((a, b) => a.title.localeCompare(b.title, "sv"));
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
@@ -134,6 +157,23 @@ export function BooksPage({ view }: { view: "tracking" | "lists" }) {
         </p>
       ) : (
         <section aria-label="Book library" className="space-y-5">
+          <div className="space-y-2 rounded-xl border bg-card p-4 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="font-medium">Open Library</p>
+              <Button size="sm" variant="outline" disabled={syncMutation.isPending || coverage.data?.running}
+                onClick={() => syncMutation.mutate()}>{coverage.data?.running ? "Fetching metadata..." : "Fetch book metadata"}</Button>
+            </div>
+            {coverage.data && <p aria-live="polite" className="text-muted-foreground">
+              {coverage.data.checked} / {coverage.data.total - coverage.data.withoutIsbn} books with ISBN checked.
+              {" "}{coverage.data.matched} matched; {coverage.data.withCover} have an Open Library cover
+              {coverage.data.total > 0 && ` (${Math.round(100 * coverage.data.withCover / coverage.data.total)}% of your library)`}.
+              {coverage.data.withoutIsbn > 0 && ` ${coverage.data.withoutIsbn} books have no valid ISBN.`}
+              {coverage.data.failed > 0 && ` ${coverage.data.failed} books need another attempt.`}
+            </p>}
+            {(coverage.error || syncMutation.error || coverage.data?.lastError) && <p role="alert" className="text-destructive">
+              {coverage.error?.message || syncMutation.error?.message || coverage.data?.lastError}
+            </p>}
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div aria-label="Reading status" role="group" className="flex flex-wrap gap-2">
               {filters.map(({ value, label }) => (
@@ -162,7 +202,13 @@ export function BooksPage({ view }: { view: "tracking" | "lists" }) {
                 <BookCover book={book} />
                 <div className="space-y-2 p-3 sm:p-4">
                   <h2 className="break-words text-sm font-semibold leading-snug">{book.title}</h2>
-                  {book.author && <p className="text-xs text-muted-foreground">{book.author}</p>}
+                  {bookAuthor(book) && <p className="text-xs text-muted-foreground">{bookAuthor(book)}</p>}
+                  {book.openLibrary && <details className="text-xs text-muted-foreground">
+                    <summary className="cursor-pointer">Book details</summary>
+                    <p className="mt-2">{[book.openLibrary.publishers.join(", "), book.openLibrary.publishDate,
+                      book.openLibrary.pages ? `${book.openLibrary.pages} pages` : ""].filter(Boolean).join(" · ")}</p>
+                    <a className="underline" href={book.openLibrary.url} target="_blank" rel="noopener noreferrer">Open Library</a>
+                  </details>}
                   <p className="text-xs font-medium text-primary">{statusLabels[book.status]}</p>
                   {book.tags.length > 0 && <details className="text-xs text-muted-foreground">
                     <summary className="cursor-pointer">Tags ({book.tags.length})</summary>
