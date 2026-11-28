@@ -31,17 +31,17 @@ const localCoverIsbns = new Set([
 ]);
 
 function BookCover({ book }: { book: Book }) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [failedSources, setFailedSources] = useState<string[]>([]);
   const coverIsbn = book.isbns.find((isbn) => localCoverIsbns.has(isbn));
   const localSrc = coverIsbn ? `${import.meta.env.BASE_URL}books/covers/${coverIsbn}.jpg` : undefined;
   const remoteSrc = book.openLibrary?.coverUrl;
-  const src = remoteSrc && failedSrc !== remoteSrc ? remoteSrc : localSrc;
+  const src = [remoteSrc, localSrc].find((candidate): candidate is string => Boolean(candidate) && !failedSources.includes(candidate!));
   return <div className="relative flex aspect-[2/3] flex-col items-center justify-center gap-3 overflow-hidden border-b bg-gradient-to-br from-primary/15 via-muted to-background p-4 text-center">
     <BookOpen aria-hidden="true" className="size-6 shrink-0 text-primary" />
     <span className="line-clamp-6 font-serif text-lg leading-tight">{book.title}</span>
     {bookAuthor(book) && <span className="line-clamp-2 text-xs text-muted-foreground">{bookAuthor(book)}</span>}
-    {src && failedSrc !== src && <img alt="" className="absolute inset-0 size-full object-cover"
-      decoding="async" loading="lazy" onError={() => setFailedSrc(src)} src={src} />}
+    {src && <img alt="" className="absolute inset-0 size-full object-cover"
+      decoding="async" loading="lazy" onError={() => setFailedSources((current) => [...current, src])} src={src} />}
   </div>;
 }
 
