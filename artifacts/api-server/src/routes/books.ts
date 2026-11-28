@@ -3,6 +3,8 @@ import { pool } from "@workspace/db";
 import { BookImportError, importBooks, type LibraryBook } from "../lib/books-import";
 import { openLibraryCoverage, openLibraryMetadata, startOpenLibrarySync } from "../lib/open-library";
 import { chooseOpenLibraryMetadata } from "../lib/open-library-data";
+import { searchBooks, searchedBook } from "../lib/book-search";
+import { catalogBookToLibrary, catalogMetadata, findCatalogDuplicate } from "../lib/book-search-data";
 
 const router: IRouter = Router();
 
@@ -37,17 +39,54 @@ router.get("/books", async (_req, res) => {
     res.set("Cache-Control", "private, no-store");
     const metadata = await openLibraryMetadata();
     res.json(books.map((book) => {
-      const enrichment = chooseOpenLibraryMetadata(book, metadata);
+      const enrichment = chooseOpenLibraryMetadata(book, metadata) ?? catalogMetadata(book);
       return {
       id: book.id, title: book.title, author: book.author, status: book.status,
       isbns: book.isbns, tags: book.tags,
-      sources: [book.goodreads.length ? "Goodreads" : null, book.storytel.length ? "Storytel" : null].filter(Boolean),
+      sources: [book.goodreads.length ? "Goodreads" : null, book.storytel.length ? "Storytel" : null, book.openLibraryWork ? "Open Library" : null].filter(Boolean),
       openLibrary: enrichment,
     };
     }));
   } catch {
     res.status(500).json({ error: "The book library could not be loaded." });
   }
+});
+
+router.get("/books/search", async (req, res) => {
+  const term = typeof req.query.q === "string" ? req.query.q.trim() : "";
+  const page = req.query.page === undefined ? 1 : Number(req.query.page);
+  if (term.length < 2 || term.length > 200 || !Number.isInteger(page) || page < 1 || page > 100) {
+    res.status(400).json({ error: "Enter 2–200 characters and a valid result page." }); return;
+  }
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const data = await searchBooks(term, page);
+    const library = await withBookLibrary(async (client) => (await client.query<{ document: LibraryBook }>("SELECT document FROM book_library")).rows.map((row) => row.document));
+    res.json({ ...data, books: data.books.map((book) => ({ ...book, inLibrary: Boolean(findCatalogDuplicate(library, book)) })) });
+  } catch {
+    res.status(502).json({ error: "Book search is unavailable right now. Please try again." });
+  }
+});
+
+router.post("/books", async (req, res) => {
+  const { workId, status } = req.body ?? {};
+  if (typeof workId !== "string" || !/^OL\d+W$/.test(workId) || !["want-to-read", "reading", "read"].includes(status)) {
+    res.status(400).json({ error: "Choose a search result and a reading status." }); return;
+  }
+  const candidate = searchedBook(workId);
+  if (!candidate) { res.status(409).json({ error: "This search result expired. Search again before adding the book." }); return; }
+  try {
+    const result = await withBookLibrary(async (client) => {
+      const books = (await client.query<{ document: LibraryBook }>("SELECT document FROM book_library")).rows.map((row) => row.document);
+      const duplicate = findCatalogDuplicate(books, candidate);
+      if (duplicate) return { added: false, id: duplicate.id, title: duplicate.title };
+      const book = catalogBookToLibrary(candidate, status);
+      await client.query("INSERT INTO book_library (id, document) VALUES ($1, $2::jsonb)", [book.id, JSON.stringify(book)]);
+      return { added: true, id: book.id, title: book.title };
+    });
+    res.set("Cache-Control", "private, no-store");
+    res.status(result.added ? 201 : 200).json(result);
+  } catch { res.status(500).json({ error: "The book could not be saved. Please try again." }); }
 });
 
 router.post("/books/import", async (req, res) => {
