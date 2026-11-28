@@ -1,6 +1,8 @@
 import { pool } from "@workspace/db";
 import { logger } from "./logger";
 import type { LibraryBook } from "./books-import";
+import { catalogMetadata } from "./book-search-data";
+import { openLibraryRequest } from "./open-library-request";
 import { canonicalIsbn, chooseOpenLibraryMetadata, parseOpenLibraryBatch, type OpenLibraryMetadata } from "./open-library-data";
 
 type CacheRow = {
@@ -73,10 +75,10 @@ export async function openLibraryCoverage() {
   let failed = 0;
   for (const book of books) {
     const isbns = [...new Set(book.isbns.map(canonicalIsbn).filter((isbn): isbn is string => Boolean(isbn)))];
-    if (!isbns.length) { withoutIsbn++; continue; }
-    const match = chooseOpenLibraryMetadata(book, metadata);
+    const match = chooseOpenLibraryMetadata(book, metadata) ?? catalogMetadata(book);
     if (match) matched++;
     if (match?.coverUrl) withCover++;
+    if (!isbns.length) { withoutIsbn++; continue; }
     if (isbns.every((isbn) => rows.has(isbn) && rows.get(isbn)?.status !== "error")) checked++;
     if (isbns.some((isbn) => rows.get(isbn)?.status === "error")) failed++;
   }
@@ -108,12 +110,7 @@ async function synchronize(): Promise<void> {
       url.searchParams.set("format", "json");
       let matches: Map<string, OpenLibraryMetadata>;
       try {
-        const response = await fetch(url, {
-          headers: { "User-Agent": "MediaHub/1.0 (https://media.emmyzettergren.se)", Accept: "application/json" },
-          signal: AbortSignal.timeout(25_000),
-        });
-        if (!response.ok) throw new Error(`Open Library returned HTTP ${response.status}.`);
-        matches = parseOpenLibraryBatch(await response.json(), batch);
+        matches = parseOpenLibraryBatch(await openLibraryRequest(url), batch);
       } catch {
         lastError = "Open Library could not be reached. Saved results remain available; retry after 15 minutes.";
         for (const isbn of batch) await client.query(`INSERT INTO book_open_library (isbn, status, attempts, retry_after)
