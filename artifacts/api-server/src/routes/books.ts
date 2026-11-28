@@ -1,6 +1,8 @@
 import { Router, type IRouter } from "express";
 import { pool } from "@workspace/db";
 import { BookImportError, importBooks, type LibraryBook } from "../lib/books-import";
+import { openLibraryCoverage, openLibraryMetadata, startOpenLibrarySync } from "../lib/open-library";
+import { chooseOpenLibraryMetadata } from "../lib/open-library-data";
 
 const router: IRouter = Router();
 
@@ -33,11 +35,16 @@ router.get("/books", async (_req, res) => {
     });
     // Source records can contain private notes and account IDs. Send only card data.
     res.set("Cache-Control", "private, no-store");
-    res.json(books.map((book) => ({
+    const metadata = await openLibraryMetadata();
+    res.json(books.map((book) => {
+      const enrichment = chooseOpenLibraryMetadata(book, metadata);
+      return {
       id: book.id, title: book.title, author: book.author, status: book.status,
       isbns: book.isbns, tags: book.tags,
       sources: [book.goodreads.length ? "Goodreads" : null, book.storytel.length ? "Storytel" : null].filter(Boolean),
-    })));
+      openLibrary: enrichment,
+    };
+    }));
   } catch {
     res.status(500).json({ error: "The book library could not be loaded." });
   }
@@ -66,10 +73,25 @@ router.post("/books/import", async (req, res) => {
     });
     res.set("Cache-Control", "private, no-store");
     res.json(summary);
+    startOpenLibrarySync();
   } catch (error) {
     if (error instanceof BookImportError) res.status(400).json({ error: error.message });
     else res.status(500).json({ error: "The import could not be saved. No books were changed." });
   }
+});
+
+router.get("/books/open-library", async (_req, res) => {
+  try {
+    res.set("Cache-Control", "private, no-store");
+    res.json(await openLibraryCoverage());
+  } catch {
+    res.status(500).json({ error: "Open Library coverage could not be loaded." });
+  }
+});
+
+router.post("/books/open-library", (_req, res) => {
+  const started = startOpenLibrarySync();
+  res.status(202).json({ started });
 });
 
 export default router;
