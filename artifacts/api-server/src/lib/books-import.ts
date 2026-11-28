@@ -12,6 +12,7 @@ export type LibraryBook = {
   tags: string[];
   goodreads: SourceRow[];
   storytel: SourceRow[];
+  openLibraryWork?: import("./book-search-data").CatalogBook;
 };
 
 export class BookImportError extends Error {}
@@ -89,7 +90,7 @@ function uniqueRows(rows: SourceRow[]): SourceRow[] {
 
 function fingerprint(book: LibraryBook): string {
   return JSON.stringify([
-    book.id, book.title, book.author, book.status, book.isbns, book.tags,
+    book.id, book.title, book.author, book.status, book.isbns, book.tags, book.openLibraryWork ?? null,
     book.goodreads.map((row) => Object.entries(row).sort(([a], [b]) => a.localeCompare(b))),
     book.storytel.map((row) => Object.entries(row).sort(([a], [b]) => a.localeCompare(b))),
   ]);
@@ -173,13 +174,15 @@ export function importBooks(existing: LibraryBook[], goodreadsCsv?: string, stor
     let matches = [...books.values()].filter((candidate) => candidate.goodreads.length &&
       candidate.isbns.some((id) => book.isbns.includes(id)));
     if (matches.length === 0) {
-      matches = [...books.values()].filter((candidate) => candidate.goodreads.length && titleKey(candidate.title) === titleKey(book.title));
+      matches = [...books.values()].filter((candidate) => candidate.goodreads.length && titleKey(candidate.title) === titleKey(book.title) &&
+        (!book.author.trim() || titleKey(candidate.author) === titleKey(book.author)));
     }
     if (matches.length !== 1) continue;
     const target = matches[0];
     target.isbns = distinct([...target.isbns, ...book.isbns]);
     target.tags = distinct([...target.tags, ...book.tags]);
     target.storytel = uniqueRows([...target.storytel, ...book.storytel]);
+    target.openLibraryWork ??= book.openLibraryWork;
     books.delete(book.id);
   }
 
