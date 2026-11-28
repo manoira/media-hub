@@ -1,6 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { repairBookLibrary } from "./lib/book-library-repair";
+import { startOpenLibrarySync } from "./lib/open-library";
 
 const rawPort = process.env["PORT"];
 
@@ -28,4 +29,5 @@ app.listen({ port, host }, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  startOpenLibrarySync();
 });
