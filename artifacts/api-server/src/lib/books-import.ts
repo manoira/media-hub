@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { deduplicateVerifiedBooks } from "./book-deduplication";
 
 export type ReadingStatus = "want-to-read" | "reading" | "read";
 export type SourceRow = Record<string, string>;
@@ -82,7 +83,8 @@ function distinct(values: string[]): string[] {
 }
 
 function uniqueRows(rows: SourceRow[]): SourceRow[] {
-  return [...new Map(rows.map((row) => [JSON.stringify(Object.entries(row).sort(([a], [b]) => a.localeCompare(b))), row])).values()];
+  const keyed = rows.map((row) => [JSON.stringify(Object.entries(row).sort(([a], [b]) => a.localeCompare(b))), row] as const);
+  return [...new Map(keyed).entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, row]) => row);
 }
 
 function fingerprint(book: LibraryBook): string {
@@ -136,6 +138,10 @@ export function importBooks(existing: LibraryBook[], goodreadsCsv?: string, stor
     books.set(book.id, book);
   }
 
+  const verifiedGoodreads = deduplicateVerifiedBooks([...books.values()]);
+  books.clear();
+  for (const book of verifiedGoodreads.books) books.set(book.id, book);
+
   let matchedByTitle = 0;
   let ambiguousTitles = 0;
   for (const row of storytel) {
@@ -177,7 +183,7 @@ export function importBooks(existing: LibraryBook[], goodreadsCsv?: string, stor
     books.delete(book.id);
   }
 
-  const result = [...books.values()];
+  const result = deduplicateVerifiedBooks([...books.values()]).books;
   const counts = { "want-to-read": 0, reading: 0, read: 0 };
   for (const book of result) counts[book.status]++;
   return {

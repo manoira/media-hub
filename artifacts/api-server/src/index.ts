@@ -1,5 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { repairBookLibrary } from "./lib/book-library-repair";
 
 const rawPort = process.env["PORT"];
 
@@ -16,6 +17,9 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 const host = process.env.API_LISTEN_HOST || undefined;
+
+const bookRepair = await repairBookLibrary();
+logger.info({ bookRepair }, "Book library duplicate repair checked");
 
 app.listen({ port, host }, (err) => {
   if (err) {
