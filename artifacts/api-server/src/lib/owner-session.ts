@@ -102,6 +102,10 @@ export async function ownerGate(req: Request, res: Response, next: NextFunction)
       next();
       return;
     }
+    if (!(await isOwnerRequest(req))) {
+      res.status(401).json({ error: "Sign in required." });
+      return;
+    }
     if (req.method !== "GET" && req.method !== "HEAD" && !hasCsrfHeader(req)) {
       res.status(403).json({ error: "This request was rejected." });
       return;
