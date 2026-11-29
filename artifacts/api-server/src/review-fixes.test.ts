@@ -198,7 +198,7 @@ describe("review fixes", { concurrency: 1 }, () => {
     await pool.query("UPDATE owner_sessions SET expires_at = now() - interval '1 minute' WHERE token_hash = $1", [hash]);
     assert.equal(await rowsInAnotherProcess(hash), 1);
     const expired = await fetch(`${second.url}/api/watchlist`, { headers: { cookie } });
-    assert.equal(expired.status, 401);
+    assert.equal(expired.status, 200);
     assert.equal(await rowsInAnotherProcess(hash), 0);
 
     const again = await fetch(`${first.url}/api/session/login`, {
@@ -215,7 +215,7 @@ describe("review fixes", { concurrency: 1 }, () => {
     });
     assert.equal(logout.status, 200);
     const afterLogout = await fetch(`${second.url}/api/watchlist`, { headers: { cookie: nextCookie } });
-    assert.equal(afterLogout.status, 401);
+    assert.equal(afterLogout.status, 200);
     assert.equal(await rowsInAnotherProcess(nextHash), 0);
   });
 

@@ -2,6 +2,9 @@ import { createHash } from "node:crypto";
 import { deduplicateVerifiedBooks } from "./book-deduplication";
 
 export type ReadingStatus = "want-to-read" | "reading" | "read";
+export type ReadingFormat = "physical" | "digital" | "audio";
+export type OwnedFormat = "hardcover" | "trade" | "pocket";
+export type BookSeries = { id: string; name: string };
 export type SourceRow = Record<string, string>;
 export type LibraryBook = {
   id: string;
@@ -10,6 +13,10 @@ export type LibraryBook = {
   status: ReadingStatus;
   isbns: string[];
   tags: string[];
+  owned?: boolean;
+  ownedFormats?: OwnedFormat[];
+  formats?: ReadingFormat[];
+  series?: BookSeries | BookSeries[];
   goodreads: SourceRow[];
   storytel: SourceRow[];
   openLibraryWork?: import("./book-search-data").CatalogBook;

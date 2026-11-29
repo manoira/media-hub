@@ -1,12 +1,33 @@
 import { Router, type IRouter } from "express";
 import { pool } from "@workspace/db";
+import { applyBookEdits, BookEditError, savedFormats, savedOwnedFormats, savedSeries, type BookEdit } from "../lib/book-edits";
 import { BookImportError, importBooks, type LibraryBook } from "../lib/books-import";
 import { openLibraryCoverage, openLibraryMetadata, startOpenLibrarySync } from "../lib/open-library";
-import { chooseOpenLibraryMetadata } from "../lib/open-library-data";
+import { chooseOpenLibraryMetadata, type OpenLibraryMetadata } from "../lib/open-library-data";
 import { searchBooks, searchedBook } from "../lib/book-search";
 import { catalogBookToLibrary, catalogMetadata, findCatalogDuplicate } from "../lib/book-search-data";
 
 const router: IRouter = Router();
+
+function yearFrom(value: string | undefined): number | null {
+  const match = value?.match(/\b(?:1[5-9]\d{2}|20\d{2})\b/);
+  return match ? Number(match[0]) : null;
+}
+
+function publicBook(book: LibraryBook, metadata: Map<string, OpenLibraryMetadata>) {
+  const enrichment = chooseOpenLibraryMetadata(book, metadata) ?? catalogMetadata(book);
+  const openLibrary = enrichment ? {
+    ...enrichment,
+    year: "year" in enrichment && typeof enrichment.year === "number" ? enrichment.year : yearFrom(enrichment.publishDate),
+    description: "description" in enrichment && typeof enrichment.description === "string" ? enrichment.description : "",
+  } : null;
+  return {
+    id: book.id, title: book.title, author: book.author, status: book.status,
+    isbns: book.isbns, tags: book.tags, owned: book.owned === true, ownedFormats: savedOwnedFormats(book), formats: savedFormats(book), series: savedSeries(book),
+    sources: [book.goodreads.length ? "Goodreads" : null, book.storytel.length ? "Storytel" : null, book.openLibraryWork ? "Open Library" : null].filter(Boolean),
+    openLibrary,
+  };
+}
 
 async function withBookLibrary<T>(run: (client: Pick<typeof pool, "query">) => Promise<T>): Promise<T> {
   const client = await pool.connect();
@@ -38,15 +59,7 @@ router.get("/books", async (_req, res) => {
     // Source records can contain private notes and account IDs. Send only card data.
     res.set("Cache-Control", "private, no-store");
     const metadata = await openLibraryMetadata();
-    res.json(books.map((book) => {
-      const enrichment = chooseOpenLibraryMetadata(book, metadata) ?? catalogMetadata(book);
-      return {
-      id: book.id, title: book.title, author: book.author, status: book.status,
-      isbns: book.isbns, tags: book.tags,
-      sources: [book.goodreads.length ? "Goodreads" : null, book.storytel.length ? "Storytel" : null, book.openLibraryWork ? "Open Library" : null].filter(Boolean),
-      openLibrary: enrichment,
-    };
-    }));
+    res.json(books.map((book) => publicBook(book, metadata)));
   } catch {
     res.status(500).json({ error: "The book library could not be loaded." });
   }
@@ -70,7 +83,7 @@ router.get("/books/search", async (req, res) => {
 
 router.post("/books", async (req, res) => {
   const { workId, status } = req.body ?? {};
-  if (typeof workId !== "string" || !/^OL\d+W$/.test(workId) || !["want-to-read", "reading", "read"].includes(status)) {
+  if (typeof workId !== "string" || !/^(?:OL\d+W|libris-[A-Za-z0-9]+)$/.test(workId) || !["want-to-read", "reading", "read"].includes(status)) {
     res.status(400).json({ error: "Choose a search result and a reading status." }); return;
   }
   const candidate = searchedBook(workId);
@@ -87,6 +100,38 @@ router.post("/books", async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     res.status(result.added ? 201 : 200).json(result);
   } catch { res.status(500).json({ error: "The book could not be saved. Please try again." }); }
+});
+
+router.patch("/books/:bookId", async (req, res) => {
+  const bookId = String(req.params.bookId ?? "");
+  const body = req.body;
+  if (!bookId || bookId.length > 200 || !body || typeof body !== "object" || Array.isArray(body)) {
+    res.status(400).json({ error: "Choose a change to save." });
+    return;
+  }
+  const edit: BookEdit = {};
+  if ("status" in body) edit.status = body.status;
+  if ("tags" in body) edit.tags = body.tags;
+  if ("owned" in body) edit.owned = body.owned;
+  if ("ownedFormats" in body) edit.ownedFormats = body.ownedFormats;
+  if ("formats" in body) edit.formats = body.formats;
+  if ("series" in body) edit.series = body.series;
+  try {
+    const changed = await withBookLibrary(async (client) => {
+      const current = (await client.query<{ document: LibraryBook }>("SELECT document FROM book_library")).rows.map((row) => row.document);
+      const updated = applyBookEdits(current, bookId, edit);
+      for (const book of updated) {
+        await client.query("UPDATE book_library SET document = $2::jsonb, updated_at = now() WHERE id = $1", [book.id, JSON.stringify(book)]);
+      }
+      return updated;
+    });
+    const metadata = await openLibraryMetadata();
+    res.set("Cache-Control", "private, no-store");
+    res.json({ books: changed.map((book) => publicBook(book, metadata)) });
+  } catch (error) {
+    if (error instanceof BookEditError) res.status(400).json({ error: error.message });
+    else res.status(500).json({ error: "The book could not be saved. Please try again." });
+  }
 });
 
 router.post("/books/import", async (req, res) => {

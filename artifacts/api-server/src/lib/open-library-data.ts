@@ -9,7 +9,9 @@ export type OpenLibraryMetadata = {
   authors: string[];
   publishers: string[];
   publishDate: string;
+  year: number | null;
   pages: number | null;
+  description: string;
   subjects: string[];
   coverUrl: string | null;
 };
@@ -40,6 +42,16 @@ function names(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return [...new Set(value.map((item) => text(object(item)?.name)).filter(Boolean))].slice(0, 30);
 }
+function descriptionOf(row: JsonObject): string {
+  const excerpts = Array.isArray(row.excerpts) ? row.excerpts : [];
+  const excerpt = excerpts.map((item) => text(object(item)?.text)).find(Boolean) ?? "";
+  const notes = text(row.notes) || text(object(row.notes)?.value);
+  return (excerpt || notes).replace(/\s+/g, " ").trim().slice(0, 2000);
+}
+function yearOf(value: string): number | null {
+  const match = value.match(/\b(?:1[5-9]\d{2}|20\d{2})\b/);
+  return match ? Number(match[0]) : null;
+}
 
 export function parseOpenLibraryBatch(payload: unknown, requested: string[]): Map<string, OpenLibraryMetadata> {
   const root = object(payload);
@@ -63,6 +75,8 @@ export function parseOpenLibraryBatch(payload: unknown, requested: string[]): Ma
       isbn, editionId, url: `https://openlibrary.org/books/${editionId}`,
       title, subtitle: text(row.subtitle), authors: names(row.authors), publishers: names(row.publishers),
       publishDate: text(row.publish_date),
+      year: yearOf(text(row.publish_date)),
+      description: descriptionOf(row),
       pages: Number.isInteger(row.number_of_pages) && Number(row.number_of_pages) > 0 ? Number(row.number_of_pages) : null,
       subjects: names(row.subjects),
       coverUrl: coverUrl ? coverUrl.replace(/^http:/, "https:") : null,

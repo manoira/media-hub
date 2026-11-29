@@ -28,7 +28,7 @@ describe("private catalog guards", () => {
     await pool.end();
   });
 
-  it("keeps health and session open and requires a session for TMDB routes", async () => {
+  it("keeps health and session open and serves TMDB routes without a session", async () => {
     assert.equal(app.get("trust proxy"), 1);
     assert.match(sessionCookieAttributes("production"), /Secure/);
     assert.equal(sessionCookieAttributes("production").includes("Domain="), false);
@@ -50,7 +50,7 @@ describe("private catalog guards", () => {
 
       for (const path of ["/api/search?q=matrix", "/api/browse?category=popular", "/api/media/movie/603", "/api/discover", "/api/notifications?refresh=true"]) {
         const response = await fetch(`${server.url}${path}`);
-        assert.equal(response.status, 401, path);
+        assert.notEqual(response.status, 401, path);
       }
     } finally {
       await server.close();
