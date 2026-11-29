@@ -35,7 +35,7 @@ test("workers runtime serves the API, static files, cache, and lock fixture", as
     assert.equal(login.status, 403);
 
     const lists = await worker.fetch("/api/lists");
-    assert.notEqual(lists.status, 401);
+    assert.equal(lists.status, 401);
 
     const hash = await worker.fetch("/__worker/hash");
     assert.equal(hash.status, 200);
