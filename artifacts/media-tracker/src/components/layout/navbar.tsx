@@ -1,6 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Search, Film, Compass, BarChart2, Bookmark, BookOpen, List, Menu, Bell, Sparkles, Tv, KeyRound, Archive, ClipboardCheck } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { Search, Film, Compass, BarChart2, Bookmark, BookOpen, Library, List, Menu, Bell, Sparkles, Tv, KeyRound, Archive, ClipboardCheck, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useState } from "react";
@@ -8,16 +7,19 @@ import { Input } from "@/components/ui/input";
 import { useGetUnreadNotificationCount, getGetUnreadNotificationCountQueryKey } from "@workspace/api-client-react";
 import { cn } from "@/lib/utils";
 
-const mainNavLinks = [
+type NavLink = { href: string; label: string; icon: LucideIcon; match?: (path: string) => boolean };
+
+const mainNavLinks: NavLink[] = [
   { href: "/", label: "My list", icon: Bookmark, match: (path: string) => path === "/" || path === "/lists" || path === "/watchlist" },
   { href: "/browse", label: "Browse", icon: Compass },
   { href: "/discover", label: "Discover", icon: Sparkles },
   { href: "/stats", label: "Stats", icon: BarChart2 },
 ];
 
-const bookNavLinks = [
-  { href: "/books", label: "Tracking", icon: BookOpen },
+const bookNavLinks: NavLink[] = [
+  { href: "/books", label: "Tracking", icon: BookOpen, match: (path: string) => path === "/books" || (path.startsWith("/books/") && !path.startsWith("/books/lists") && path !== "/books/shelf") },
   { href: "/books/lists", label: "My lists", icon: List },
+  { href: "/books/shelf", label: "Book Shelf", icon: Library, match: (path: string) => path === "/books/shelf" },
 ];
 
 const menuNavLinks = [
@@ -45,19 +47,8 @@ function UnreadBadge({ count, className }: { count: number; className?: string }
 
 export function Navbar({ isBooks }: { isBooks: boolean }) {
   const [location, setLocation] = useLocation();
-  const activeNavLinks: typeof mainNavLinks = isBooks ? bookNavLinks : mainNavLinks;
+  const activeNavLinks = isBooks ? bookNavLinks : mainNavLinks;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const queryClient = useQueryClient();
-
-  async function signOut() {
-    await fetch("/api/session/logout", {
-      method: "POST",
-      credentials: "include",
-      headers: { "x-media-hub-request": "1" },
-    });
-    setIsMenuOpen(false);
-    await queryClient.invalidateQueries();
-  }
   const { data: unreadData } = useGetUnreadNotificationCount({
     query: { queryKey: getGetUnreadNotificationCountQueryKey(), enabled: !isBooks },
   });
@@ -100,7 +91,7 @@ export function Navbar({ isBooks }: { isBooks: boolean }) {
         </div>
         <nav aria-label={isBooks ? "Book navigation" : "Main navigation"} className={cn(
           "col-span-2 row-start-2 grid gap-1 pb-2 md:col-span-1 md:col-start-2 md:row-start-1 md:flex md:gap-4 md:pb-0 lg:gap-6",
-          isBooks ? "grid-cols-2" : "grid-cols-4",
+          isBooks ? "grid-cols-3" : "grid-cols-4",
         )}>
           {activeNavLinks.map((link) => {
             const Icon = link.icon;
@@ -138,18 +129,15 @@ export function Navbar({ isBooks }: { isBooks: boolean }) {
             </form>
           </div>}
 
-          <Button variant="ghost" className="hidden lg:inline-flex" onClick={() => void signOut()}>
-            Sign out
-          </Button>
           {!isBooks && <Link href={updatesLink.href} className={cn("gap-1 sm:gap-2", navLinkClass(updatesLink.href))}>
             <updatesLink.icon className="h-4 w-4" />
             <span className="sr-only min-[420px]:not-sr-only">{updatesLink.label}</span>
             <UnreadBadge count={unreadCount} />
           </Link>}
 
-          <Sheet open={isMenuOpen} onOpenChange={setIsMenuOpen}>
+          {!isBooks && <Sheet open={isMenuOpen} onOpenChange={setIsMenuOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className={cn("shrink-0", isBooks && "lg:hidden")}>
+              <Button variant="ghost" size="icon" className="shrink-0">
                 <Menu className="h-5 w-5" />
                 <span className="sr-only">Toggle Menu</span>
               </Button>
@@ -181,13 +169,8 @@ export function Navbar({ isBooks }: { isBooks: boolean }) {
                   );
                 })}
               </nav>}
-              <div className="mt-auto border-t pt-4 pr-6 pb-2 lg:hidden">
-                <button type="button" className="py-2 text-left text-sm font-medium" onClick={() => void signOut()}>
-                  Sign out
-                </button>
-              </div>
             </SheetContent>
-          </Sheet>
+          </Sheet>}
         </div>
       </div>
     </header>

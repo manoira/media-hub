@@ -15,6 +15,7 @@ import { ListDetailPage } from "@/pages/list-detail";
 import { ListNewPage } from "@/pages/list-new";
 import { Stats } from "@/pages/stats";
 import { BooksPage } from "@/pages/books";
+import { BookDetailPage } from "@/pages/book-detail";
 import { Browse } from "@/pages/browse";
 import { PersonDetail } from "@/pages/person-detail";
 import { Updates } from "@/pages/updates";
@@ -74,6 +75,8 @@ function Router() {
         <Route path="/release" component={ReleasePage} />
         <Route path="/watch-sync" component={WatchSyncPage} />
         <Route path="/books/lists"><BooksPage key="lists" view="lists" /></Route>
+        <Route path="/books/shelf"><BooksPage key="shelf" view="shelf" /></Route>
+        <Route path="/books/:bookId" component={BookDetailPage} />
         <Route path="/books"><BooksPage key="tracking" view="tracking" /></Route>
         <Route path="/browse" component={Browse} />
         <Route component={NotFound} />
