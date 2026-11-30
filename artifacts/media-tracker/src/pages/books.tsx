@@ -8,6 +8,7 @@ import { BookCatalogResults, BookSearch } from "@/components/book-search";
 import { BookCover, BookCoverWithStatus, bookAuthor, bookLibraryKey, ownedFormatLabels, readBookResponse, type LibraryBookCard, type OwnedFormat, type ReadingStatus } from "@/components/book-cover";
 type Coverage = { total: number; checked: number; matched: number; withCover: number; withoutIsbn: number; failed: number; running: boolean; lastError: string | null };
 const coverageKey = ["books-open-library"] as const;
+const librisKey = ["books-libris"] as const;
 type ImportSummary = { added: number; updated: number; total: number; ambiguousTitles: number };
 const filters = [
   { value: "want-to-read", label: "Want to read" },
@@ -50,15 +51,29 @@ export function BooksPage({ view }: { view: "tracking" | "lists" | "shelf" }) {
     queryFn: async () => readBookResponse<Coverage>(await fetch("/api/books/open-library", { credentials: "include" })),
     refetchInterval: (query) => query.state.data?.running ? 5000 : false,
   });
+  const libris = useQuery({
+    queryKey: librisKey, staleTime: 0,
+    queryFn: async () => readBookResponse<Coverage>(await fetch("/api/books/libris", { credentials: "include" })),
+    refetchInterval: (query) => query.state.data?.running ? 5000 : false,
+  });
+  const librisSync = useMutation({
+    mutationFn: async () => readBookResponse(await fetch("/api/books/libris", {
+      method: "POST", credentials: "include", headers: { "x-media-hub-request": "1" },
+    })),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: librisKey }); },
+  });
   const library = useQuery({
     queryKey: bookLibraryKey,
     staleTime: 0, refetchOnWindowFocus: true,
-    refetchInterval: coverage.data?.running ? 15000 : false,
+    refetchInterval: coverage.data?.running || libris.data?.running ? 15000 : false,
     queryFn: async () => readBookResponse<LibraryBookCard[]>(await fetch("/api/books", { credentials: "include" })),
   });
   useEffect(() => {
     if (coverage.data?.running === false) void queryClient.invalidateQueries({ queryKey: bookLibraryKey });
   }, [coverage.data?.running, queryClient]);
+  useEffect(() => {
+    if (libris.data?.running === false) void queryClient.invalidateQueries({ queryKey: bookLibraryKey });
+  }, [libris.data?.running, queryClient]);
   const syncMutation = useMutation({
     mutationFn: async () => readBookResponse(await fetch("/api/books/open-library", {
       method: "POST", credentials: "include", headers: { "x-media-hub-request": "1" },
@@ -82,6 +97,7 @@ export function BooksPage({ view }: { view: "tracking" | "lists" | "shelf" }) {
       setPage(1);
       await queryClient.invalidateQueries({ queryKey: bookLibraryKey });
       await queryClient.invalidateQueries({ queryKey: coverageKey });
+      await queryClient.invalidateQueries({ queryKey: librisKey });
     },
   });
   const books = library.data ?? [];
@@ -160,6 +176,22 @@ export function BooksPage({ view }: { view: "tracking" | "lists" | "shelf" }) {
         </p>
       ) : (
         <section aria-label="Book library" className="space-y-5">
+          {view === "tracking" && <div className="space-y-2 rounded-xl border bg-card p-4 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="font-medium">Libris</p>
+              <Button size="sm" variant="outline" disabled={librisSync.isPending || libris.data?.running}
+                onClick={() => librisSync.mutate()}>{libris.data?.running ? "Supplementing books..." : "Supplement from Libris"}</Button>
+            </div>
+            {libris.data && <p className="text-muted-foreground" aria-live="polite">
+              {libris.data.checked} / {libris.data.total} books checked. {libris.data.matched} matched;
+              {" "}{libris.data.withCover} records include a Libris cover.
+              {libris.data.failed > 0 && ` ${libris.data.failed} books need another attempt.`}
+            </p>}
+            <p className="text-xs text-muted-foreground">Missing information is filled from verified Libris records. Existing reading status, tags and personal edits are kept.</p>
+            {(libris.error || librisSync.error || libris.data?.lastError) && <p role="alert" className="text-destructive">
+              {libris.error?.message || librisSync.error?.message || libris.data?.lastError}
+            </p>}
+          </div>}
           {view === "tracking" && <div className="space-y-2 rounded-xl border bg-card p-4 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="font-medium">Open Library</p>

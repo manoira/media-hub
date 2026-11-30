@@ -6,6 +6,8 @@ import { openLibraryCoverage, openLibraryMetadata, startOpenLibrarySync } from "
 import { chooseOpenLibraryMetadata, type OpenLibraryMetadata } from "../lib/open-library-data";
 import { searchBooks, searchedBook } from "../lib/book-search";
 import { catalogBookToLibrary, catalogMetadata, findCatalogDuplicate } from "../lib/book-search-data";
+import { librisCoverage, librisMetadata, startLibrisSync } from "../lib/libris";
+import { supplementMetadata, type LibrisMetadata } from "../lib/libris-data";
 
 const router: IRouter = Router();
 
@@ -14,8 +16,8 @@ function yearFrom(value: string | undefined): number | null {
   return match ? Number(match[0]) : null;
 }
 
-function publicBook(book: LibraryBook, metadata: Map<string, OpenLibraryMetadata>) {
-  const enrichment = chooseOpenLibraryMetadata(book, metadata) ?? catalogMetadata(book);
+function publicBook(book: LibraryBook, metadata: Map<string, OpenLibraryMetadata>, libris: Map<string, LibrisMetadata>) {
+  const enrichment = supplementMetadata(chooseOpenLibraryMetadata(book, metadata) ?? catalogMetadata(book), libris.get(book.id));
   const openLibrary = enrichment ? {
     ...enrichment,
     year: "year" in enrichment && typeof enrichment.year === "number" ? enrichment.year : yearFrom(enrichment.publishDate),
@@ -24,7 +26,7 @@ function publicBook(book: LibraryBook, metadata: Map<string, OpenLibraryMetadata
   return {
     id: book.id, title: book.title, author: book.author, status: book.status,
     isbns: book.isbns, tags: book.tags, owned: book.owned === true, ownedFormats: savedOwnedFormats(book), formats: savedFormats(book), series: savedSeries(book),
-    sources: [book.goodreads.length ? "Goodreads" : null, book.storytel.length ? "Storytel" : null, book.openLibraryWork ? "Open Library" : null].filter(Boolean),
+    sources: [book.goodreads.length ? "Goodreads" : null, book.storytel.length ? "Storytel" : null, book.openLibraryWork ? "Open Library" : null, libris.has(book.id) ? "Libris" : null].filter(Boolean),
     openLibrary,
   };
 }
@@ -58,8 +60,8 @@ router.get("/books", async (_req, res) => {
     });
     // Source records can contain private notes and account IDs. Send only card data.
     res.set("Cache-Control", "private, no-store");
-    const metadata = await openLibraryMetadata();
-    res.json(books.map((book) => publicBook(book, metadata)));
+    const [metadata, libris] = await Promise.all([openLibraryMetadata(), librisMetadata()]);
+    res.json(books.map((book) => publicBook(book, metadata, libris)));
   } catch {
     res.status(500).json({ error: "The book library could not be loaded." });
   }
@@ -125,9 +127,9 @@ router.patch("/books/:bookId", async (req, res) => {
       }
       return updated;
     });
-    const metadata = await openLibraryMetadata();
+    const [metadata, libris] = await Promise.all([openLibraryMetadata(), librisMetadata()]);
     res.set("Cache-Control", "private, no-store");
-    res.json({ books: changed.map((book) => publicBook(book, metadata)) });
+    res.json({ books: changed.map((book) => publicBook(book, metadata, libris)) });
   } catch (error) {
     if (error instanceof BookEditError) res.status(400).json({ error: error.message });
     else res.status(500).json({ error: "The book could not be saved. Please try again." });
@@ -158,6 +160,7 @@ router.post("/books/import", async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     res.json(summary);
     startOpenLibrarySync();
+    startLibrisSync();
   } catch (error) {
     if (error instanceof BookImportError) res.status(400).json({ error: error.message });
     else res.status(500).json({ error: "The import could not be saved. No books were changed." });
@@ -176,6 +179,15 @@ router.get("/books/open-library", async (_req, res) => {
 router.post("/books/open-library", (_req, res) => {
   const started = startOpenLibrarySync();
   res.status(202).json({ started });
+});
+
+router.get("/books/libris", async (_req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  try { res.json(await librisCoverage()); }
+  catch { res.status(500).json({ error: "Libris progress could not be loaded." }); }
+});
+router.post("/books/libris", (_req, res) => {
+  res.status(202).json({ started: startLibrisSync() });
 });
 
 export default router;

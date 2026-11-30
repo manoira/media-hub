@@ -334,7 +334,8 @@ export function BookDetailPage() {
           {book.isbns.length > 0 && <DetailRow label="ISBN">{book.isbns.join(", ")}</DetailRow>}
           {subjects.length > 0 && <DetailRow label="Subjects"><span>{subjects.join(", ")}</span></DetailRow>}
           {book.sources.length > 0 && <DetailRow label="Sources">{book.sources.join(", ")}</DetailRow>}
-          {details?.url && <DetailRow label="Open Library"><a className="underline" href={details.url} target="_blank" rel="noopener noreferrer">{details.url.replace(/^https?:\/\//, "")}</a></DetailRow>}
+          {details?.url && <DetailRow label="Catalog record"><a className="underline" href={details.url} target="_blank" rel="noopener noreferrer">{details.url.replace(/^https?:\/\//, "")}</a></DetailRow>}
+          {details?.librisUrl && details.librisUrl !== details.url && <DetailRow label="Libris"><a className="underline" href={details.librisUrl} target="_blank" rel="noopener noreferrer">Libris record</a></DetailRow>}
         </dl>
       </section>
       <section className="space-y-8 border-t pt-8">
