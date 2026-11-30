@@ -2,6 +2,13 @@ import type { LibraryBook } from "./books-import";
 import { canonicalIsbn } from "./open-library-data";
 
 export type CoverPage = { url: string; isbn: string; imageHosts: string[] };
+export function publisherRedirect(from: string, location: string): string | null {
+  try {
+    const original = new URL(from), target = new URL(location, original);
+    return target.protocol === "https:" && !target.port && !target.username && !target.password &&
+      target.hostname.replace(/^www\./, "") === original.hostname.replace(/^www\./, "") ? target.href : null;
+  } catch { return null; }
+}
 export function publisherCoverPages(book: LibraryBook, extraPublishers: string[] = []): CoverPage[] {
   const publishers = [...extraPublishers, ...book.goodreads.map((row) => row.Publisher ?? "")].join(" ");
   const isbns = [...new Set(book.isbns.map(canonicalIsbn).filter((value): value is string => Boolean(value)))].slice(0, 2);
