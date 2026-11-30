@@ -75,6 +75,22 @@ async function lookup(book: LibraryBook): Promise<LibrisMetadata | null> {
   if (!match) return null;
   return parseLibrisRecord(await librisRequest(new URL(`https://libris.kb.se/${match.hit.id}/data.jsonld`)), match.hit, match.match);
 }
+const refreshing = new Map<string, Promise<LibrisMetadata | null>>();
+export function refreshLibrisBook(book: LibraryBook): Promise<LibrisMetadata | null> {
+  const existing = refreshing.get(book.id);
+  if (existing) return existing;
+  const task = (async () => {
+    await initialize();
+    const metadata = await lookup(book);
+    await pool.query(`INSERT INTO book_libris (book_id, signature, status, metadata) VALUES ($1, $2, $3, $4::jsonb)
+      ON CONFLICT (book_id) DO UPDATE SET signature = EXCLUDED.signature, status = EXCLUDED.status,
+      metadata = EXCLUDED.metadata, checked_at = now()`,
+    [book.id, librisSignature(book), metadata ? "matched" : "missing", metadata ? JSON.stringify(metadata) : null]);
+    return metadata;
+  })().finally(() => { refreshing.delete(book.id); });
+  refreshing.set(book.id, task);
+  return task;
+}
 async function synchronize() {
   await initialize();
   const token = randomUUID();

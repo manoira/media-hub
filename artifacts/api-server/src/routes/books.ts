@@ -6,7 +6,7 @@ import { openLibraryCoverage, openLibraryMetadata, startOpenLibrarySync } from "
 import { chooseOpenLibraryMetadata, type OpenLibraryMetadata } from "../lib/open-library-data";
 import { searchBooks, searchedBook } from "../lib/book-search";
 import { catalogBookToLibrary, catalogMetadata, findCatalogDuplicate } from "../lib/book-search-data";
-import { librisCoverage, librisMetadata, startLibrisSync } from "../lib/libris";
+import { librisCoverage, librisMetadata, refreshLibrisBook, startLibrisSync } from "../lib/libris";
 import { supplementMetadata, type LibrisMetadata } from "../lib/libris-data";
 
 const router: IRouter = Router();
@@ -179,6 +179,17 @@ router.get("/books/open-library", async (_req, res) => {
 router.post("/books/open-library", (_req, res) => {
   const started = startOpenLibrarySync();
   res.status(202).json({ started });
+});
+
+router.post("/books/:bookId/libris", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const found = await pool.query<{ document: LibraryBook }>("SELECT document FROM book_library WHERE id = $1", [String(req.params.bookId)]);
+    const book = found.rows[0]?.document;
+    if (!book) { res.status(404).json({ error: "This book is not in your library." }); return; }
+    const data = await refreshLibrisBook(book);
+    res.json({ matched: Boolean(data), hasCover: Boolean(data?.coverUrl) });
+  } catch { res.status(502).json({ error: "Libris could not complete this lookup. Please try again." }); }
 });
 
 router.get("/books/libris", async (_req, res) => {
