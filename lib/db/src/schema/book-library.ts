@@ -21,3 +21,15 @@ export const bookOpenLibraryTable = pgTable("book_open_library", {
   checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
   retryAfter: timestamp("retry_after", { withTimezone: true }),
 });
+
+export const bookLibrisTable = pgTable("book_libris", {
+  bookId: text("book_id").primaryKey(),
+  signature: text("signature").notNull(),
+  status: text("status").notNull(),
+  metadata: jsonb("metadata"),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+});
+export const bookMetadataJobsTable = pgTable("book_metadata_jobs", {
+  key: text("key").primaryKey(), token: text("token").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
