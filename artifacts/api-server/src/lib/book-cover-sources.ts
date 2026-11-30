@@ -7,5 +7,5 @@ export function publisherCoverUrls(book: LibraryBook, metadataPublishers: string
   const publishers = [...metadataPublishers, ...book.goodreads.map((row) => row.Publisher ?? "")];
   if (!publishers.some((name) => /bonnier|wahlstr[öo]m\s*(?:&|och)\s*widstrand|bokförlaget\s+forum/i.test(name))) return [];
   const isbns = [...new Set(book.isbns.map(canonicalIsbn).filter((isbn): isbn is string => Boolean(isbn)))];
-  return isbns.slice(0, 4).map((isbn) => `https://prodbfgeneral.blob.core.windows.net/asset-storage-public/bokbilder/g/${isbn}.jpg`);
+  return isbns.slice(0, 4).map((isbn) => `https://prodbfgeneral.blob.core.windows.net/asset-storage-public/bokbilder/b/${isbn}.jpg`);
 }
