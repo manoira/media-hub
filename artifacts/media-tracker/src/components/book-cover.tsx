@@ -12,6 +12,8 @@ export type BookSeries = { id: string; name: string };
 
 export type BookDetails = {
   coverUrl: string | null;
+  coverUrls?: string[];
+  librisUrl?: string;
   authors: string[];
   publishers: string[];
   publishDate: string;
@@ -190,14 +192,15 @@ export function BookCover({ book, compact = false }: { book: LibraryBookCard; co
   const [failedSources, setFailedSources] = useState<string[]>([]);
   const coverIsbn = book.isbns.find((isbn) => localCoverIsbns.has(isbn));
   const localSrc = coverIsbn ? `${import.meta.env.BASE_URL}books/covers/${coverIsbn}.jpg` : undefined;
-  const remoteSrc = book.openLibrary?.coverUrl ?? undefined;
-  const src = [remoteSrc, localSrc].find((candidate): candidate is string => typeof candidate === "string" && !failedSources.includes(candidate));
+  const remoteSources = book.openLibrary?.coverUrls ?? [book.openLibrary?.coverUrl];
+  const src = [...remoteSources, localSrc].find((candidate): candidate is string => typeof candidate === "string" && !failedSources.includes(candidate));
   return (
     <div className={cn("relative flex aspect-[2/3] flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-primary/15 via-muted to-background text-center", compact ? "p-1" : "gap-3 border-b p-4")}>
       {!compact && <BookOpen aria-hidden="true" className="size-6 shrink-0 text-primary" />}
       <span className={compact ? "line-clamp-4 font-serif text-[9px] leading-tight" : "line-clamp-6 font-serif text-lg leading-tight"}>{book.title}</span>
       {!compact && bookAuthor(book) && <span className="line-clamp-2 text-xs text-muted-foreground">{bookAuthor(book)}</span>}
       {src && <img alt="" className="absolute inset-0 size-full object-cover" decoding="async" loading="lazy"
+        onLoad={(event) => { if (event.currentTarget.naturalWidth <= 1 || event.currentTarget.naturalHeight <= 1) setFailedSources((current) => [...current, src]); }}
         onError={() => setFailedSources((current) => [...current, src])} src={src} />}
     </div>
   );
