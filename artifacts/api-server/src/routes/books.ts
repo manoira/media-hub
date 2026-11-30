@@ -8,6 +8,7 @@ import { searchBooks, searchedBook } from "../lib/book-search";
 import { catalogBookToLibrary, catalogMetadata, findCatalogDuplicate } from "../lib/book-search-data";
 import { librisCoverage, librisMetadata, refreshLibrisBook, startLibrisSync } from "../lib/libris";
 import { supplementMetadata, type LibrisMetadata } from "../lib/libris-data";
+import { publisherCoverUrls } from "../lib/book-cover-sources";
 
 const router: IRouter = Router();
 
@@ -25,6 +26,11 @@ function publicBook(book: LibraryBook, metadata: Map<string, OpenLibraryMetadata
   } : null;
   return {
     id: book.id, title: book.title, author: book.author, status: book.status,
+    coverUrls: [...new Set([
+      ...publisherCoverUrls(book, enrichment?.publishers ?? []),
+      ...(enrichment && "coverUrls" in enrichment && Array.isArray(enrichment.coverUrls) ? enrichment.coverUrls : []),
+      enrichment?.coverUrl,
+    ].filter((url): url is string => typeof url === "string" && Boolean(url)))],
     isbns: book.isbns, tags: book.tags, owned: book.owned === true, ownedFormats: savedOwnedFormats(book), formats: savedFormats(book), series: savedSeries(book),
     sources: [book.goodreads.length ? "Goodreads" : null, book.storytel.length ? "Storytel" : null, book.openLibraryWork ? "Open Library" : null, libris.has(book.id) ? "Libris" : null].filter(Boolean),
     openLibrary,
