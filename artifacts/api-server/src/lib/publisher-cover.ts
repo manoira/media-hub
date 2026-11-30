@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { pool } from "@workspace/db";
 import type { LibraryBook } from "./books-import";
-import { coverFromPublisherPage, publisherCoverPages } from "./publisher-cover-data";
+import { coverFromPublisherPage, publisherCoverPages, publisherRedirect } from "./publisher-cover-data";
 
 let initialized: Promise<void> | undefined;
 let reservation: Promise<void> = Promise.resolve();
@@ -14,8 +14,17 @@ async function fetchPage(address: string): Promise<string | null> {
   });
   reservation = slot.catch(() => undefined);
   await slot;
-  const response = await fetch(address, { redirect: "manual", signal: AbortSignal.timeout(15_000),
-    headers: { Accept: "text/html", "User-Agent": "MediaHub/1.0 (https://media.emmyzettergren.se)" } });
+  let current = address;
+  let response: Response | undefined;
+  for (let hop = 0; hop < 4; hop++) {
+    response = await fetch(current, { redirect: "manual", signal: AbortSignal.timeout(15_000),
+      headers: { Accept: "text/html", "User-Agent": "MediaHub/1.0 (https://media.emmyzettergren.se)" } });
+    if (![301, 302, 303, 307, 308].includes(response.status)) break;
+    const next = publisherRedirect(address, response.headers.get("location") ?? "");
+    if (!next || next === current) return null;
+    current = next;
+  }
+  if (!response) return null;
   if (response.status === 403 || response.status === 429) throw new Error("Publisher temporarily unavailable");
   if (!response.ok) return null;
   if (!response.headers.get("content-type")?.includes("text/html")) return null;
@@ -25,7 +34,7 @@ async function fetchPage(address: string): Promise<string | null> {
 export function discoverPublisherCover(book: LibraryBook, publishers: string[]): Promise<string | null> {
   const pages = publisherCoverPages(book, publishers);
   if (!pages.length) return Promise.resolve(null);
-  const key = createHash("sha256").update(JSON.stringify(pages)).digest("hex");
+  const key = createHash("sha256").update(JSON.stringify([2, pages])).digest("hex");
   const existing = pending.get(key);
   if (existing) return existing;
   const task = (async () => {
