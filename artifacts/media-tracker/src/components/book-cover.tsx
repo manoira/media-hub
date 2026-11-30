@@ -29,6 +29,7 @@ export type BookDetails = {
 
 export type LibraryBookCard = {
   id: string;
+  coverUrls?: string[];
   title: string;
   author: string;
   status: ReadingStatus;
@@ -192,7 +193,7 @@ export function BookCover({ book, compact = false }: { book: LibraryBookCard; co
   const [failedSources, setFailedSources] = useState<string[]>([]);
   const coverIsbn = book.isbns.find((isbn) => localCoverIsbns.has(isbn));
   const localSrc = coverIsbn ? `${import.meta.env.BASE_URL}books/covers/${coverIsbn}.jpg` : undefined;
-  const remoteSources = book.openLibrary?.coverUrls ?? [book.openLibrary?.coverUrl];
+  const remoteSources = book.coverUrls?.length ? book.coverUrls : book.openLibrary?.coverUrls ?? [book.openLibrary?.coverUrl];
   const src = [...remoteSources, localSrc].find((candidate): candidate is string => typeof candidate === "string" && !failedSources.includes(candidate));
   return (
     <div className={cn("relative flex aspect-[2/3] flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-primary/15 via-muted to-background text-center", compact ? "p-1" : "gap-3 border-b p-4")}>
