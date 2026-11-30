@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookmarkCheck, BookmarkPlus, BookOpen, ChevronDown, Eye, Loader2, Star, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -191,12 +191,31 @@ export function BookCoverWithStatus({ book, children, showOwnership = false }: {
 
 export function BookCover({ book, compact = false }: { book: LibraryBookCard; compact?: boolean }) {
   const [failedSources, setFailedSources] = useState<string[]>([]);
+  const element = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!element.current) return;
+    if (typeof IntersectionObserver === "undefined") { setVisible(true); return; }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) { setVisible(true); observer.disconnect(); }
+    }, { rootMargin: "200px" });
+    observer.observe(element.current);
+    return () => observer.disconnect();
+  }, []);
   const coverIsbn = book.isbns.find((isbn) => localCoverIsbns.has(isbn));
   const localSrc = coverIsbn ? `${import.meta.env.BASE_URL}books/covers/${coverIsbn}.jpg` : undefined;
   const remoteSources = book.coverUrls?.length ? book.coverUrls : book.openLibrary?.coverUrls ?? [book.openLibrary?.coverUrl];
-  const src = [...remoteSources, localSrc].find((candidate): candidate is string => typeof candidate === "string" && !failedSources.includes(candidate));
+  const existingSrc = [...remoteSources, localSrc].find((candidate): candidate is string => typeof candidate === "string" && !failedSources.includes(candidate));
+  const discovered = useQuery({
+    queryKey: ["publisher-cover", book.id, book.isbns.join(","), book.openLibrary?.publishers.join(",")],
+    enabled: visible && !existingSrc, retry: false, staleTime: 15 * 60_000,
+    queryFn: async ({ signal }) => readBookResponse<{ url: string | null }>(await fetch(`/api/books/${encodeURIComponent(book.id)}/publisher-cover`, { credentials: "include", signal })),
+  });
+  const discoveredSrc = discovered.data?.url;
+  const src = existingSrc ?? (discoveredSrc && !failedSources.includes(discoveredSrc) ? discoveredSrc : undefined);
   return (
-    <div className={cn("relative flex aspect-[2/3] flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-primary/15 via-muted to-background text-center", compact ? "p-1" : "gap-3 border-b p-4")}>
+    <div ref={element} className={cn("relative flex aspect-[2/3] flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-primary/15 via-muted to-background text-center", compact ? "p-1" : "gap-3 border-b p-4")}>
+      {discovered.isFetching && !compact && <span role="status" className="text-xs text-muted-foreground">Söker omslag hos förlaget...</span>}
       {!compact && <BookOpen aria-hidden="true" className="size-6 shrink-0 text-primary" />}
       <span className={compact ? "line-clamp-4 font-serif text-[9px] leading-tight" : "line-clamp-6 font-serif text-lg leading-tight"}>{book.title}</span>
       {!compact && bookAuthor(book) && <span className="line-clamp-2 text-xs text-muted-foreground">{bookAuthor(book)}</span>}

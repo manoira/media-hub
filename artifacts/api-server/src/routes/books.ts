@@ -9,6 +9,7 @@ import { catalogBookToLibrary, catalogMetadata, findCatalogDuplicate } from "../
 import { librisCoverage, librisMetadata, refreshLibrisBook, startLibrisSync } from "../lib/libris";
 import { supplementMetadata, type LibrisMetadata } from "../lib/libris-data";
 import { publisherCoverUrls } from "../lib/book-cover-sources";
+import { discoverPublisherCover } from "../lib/publisher-cover";
 
 const router: IRouter = Router();
 
@@ -185,6 +186,17 @@ router.get("/books/open-library", async (_req, res) => {
 router.post("/books/open-library", (_req, res) => {
   const started = startOpenLibrarySync();
   res.status(202).json({ started });
+});
+
+router.get("/books/:bookId/publisher-cover", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const found = await pool.query<{ document: LibraryBook }>("SELECT document FROM book_library WHERE id = $1", [String(req.params.bookId)]);
+    const book = found.rows[0]?.document;
+    if (!book) { res.status(404).json({ error: "This book is not in your library." }); return; }
+    const extra = await pool.query<{ metadata: LibrisMetadata | null }>("SELECT metadata FROM book_libris WHERE book_id = $1", [book.id]);
+    res.json({ url: await discoverPublisherCover(book, extra.rows[0]?.metadata?.publishers ?? []) });
+  } catch { res.status(502).json({ error: "Publisher cover lookup is unavailable." }); }
 });
 
 router.post("/books/:bookId/libris", async (req, res) => {

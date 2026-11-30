@@ -33,3 +33,8 @@ export const bookMetadataJobsTable = pgTable("book_metadata_jobs", {
   key: text("key").primaryKey(), token: text("token").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
+
+export const bookCoverCacheTable = pgTable("book_cover_cache", {
+  key: text("key").primaryKey(), url: text("url"),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+});
