@@ -1,8 +1,8 @@
-# Deploy Media Hub on Vercel
+# Deploy Media Hub on Vercel (historical)
 
-Status 24 oktober 2026: den levande sajten är fortfarande den här vägen, från `main`. Vercel support säger att den kostnadsfria återaktiveringen redan är använd och hänvisar till Pro. Det bevisar inte en ny överskridning. Nästa publiceringsmål är Cloudflare Workers och är inte publicerat. Se `docs/CLOUDFLARE.md`.
+**Status 5 december 2026:** production is **HostUp** (`v2-local-foundation` → `.github/workflows/hostup.yml`). This document describes the older Vercel+Neon path and is kept for history only. Do not treat Neon Marketplace steps as current.
 
-Vercel hosts the **React frontend** and **Express API** on the same domain — same architecture as Render, with a serverless entrypoint.
+Vercel previously hosted the **React frontend** and **Express API** on the same domain — same architecture as Render, with a serverless entrypoint.
 
 ## What gets deployed
 

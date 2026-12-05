@@ -12,20 +12,37 @@ function databaseUrl(): string {
   return url;
 }
 
+/** SSL for HostUp/generic Postgres when sslmode is set; Neon URLs kept historical-safe. */
+function sslOption(connectionString: string): boolean | { rejectUnauthorized: boolean } | undefined {
+  try {
+    const host = new URL(connectionString).hostname;
+    if (host === "127.0.0.1" || host === "localhost") return undefined;
+  } catch {
+    return undefined;
+  }
+  if (connectionString.includes("sslmode=disable")) return undefined;
+  if (
+    connectionString.includes("neon.tech") ||
+    connectionString.includes("sslmode=require") ||
+    connectionString.includes("sslmode=verify-full") ||
+    connectionString.includes("sslmode=verify-ca")
+  ) {
+    return { rejectUnauthorized: !connectionString.includes("sslmode=require") };
+  }
+  return undefined;
+}
+
 function createPool(): pg.Pool {
   const connectionString = databaseUrl();
   const isServerless = Boolean(process.env.VERCEL)
     || (typeof navigator !== "undefined" && navigator.userAgent.includes("Cloudflare-Workers"));
-  const neonSsl = connectionString.includes("neon.tech")
-    ? { rejectUnauthorized: true as const }
-    : undefined;
   return new Pool({
     connectionString,
     max: isServerless ? 1 : 10,
     maxUses: isServerless ? 1 : undefined,
     idleTimeoutMillis: isServerless ? 1 : 30_000,
     connectionTimeoutMillis: 10_000,
-    ssl: isServerless ? neonSsl : undefined,
+    ssl: sslOption(connectionString),
   });
 }
 
@@ -51,7 +68,7 @@ export async function withDirectClient<T>(
   const client = new pg.Client({
     connectionString,
     connectionTimeoutMillis: 10_000,
-    ssl: connectionString.includes("neon.tech") ? { rejectUnauthorized: true } : undefined,
+    ssl: sslOption(connectionString),
   });
   await client.connect();
   try {
@@ -87,7 +104,6 @@ export {
   restoreCatalog,
 } from "./catalog-backup";
 export {
-  EMPTY_RESTORE_BRANCH,
   EMPTY_RESTORE_DATABASE,
   emptyRestoreTargetDecision,
   fileRestoreDecision,

@@ -1,6 +1,6 @@
 # Egen My Lists-testinstallation
 
-Media Hub stannar på Vercel och Neon. My Lists-testet är en separat worker på `workers.dev`. En privat testprofil finns bara där, och nyckeln ligger bara i den gitignorerade lokala serverfilen. Ingen SIMKL-koppling ingår. `mylistsaddon.com` anropas inte. Den publika tomma konfiguratorn är inte en verifierad privat katalog.
+Media Hub production är HostUp (`v2-local-foundation`); Neon är historiskt. My Lists-testet är en separat worker på `workers.dev`. En privat testprofil finns bara där, och nyckeln ligger bara i den gitignorerade lokala serverfilen. Ingen SIMKL-koppling ingår. `mylistsaddon.com` anropas inte. Den publika tomma konfiguratorn är inte en verifierad privat katalog.
 
 Pinnad kod: My Lists 1.5.5, commit `b9c0a951787019f5d30065b5c2e7e5492472d3e2` (26 september 2026, "Every list updates live"). Följ inte nyare `main`.
 

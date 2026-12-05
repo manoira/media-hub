@@ -1,6 +1,8 @@
-# Cloudflare Workers som nästa publiceringsmål
+# Cloudflare Workers (experiment / historik)
 
-24 oktober 2026. Den levande sajten är kvar på Vercel `main`. DNS är oförändrad. `artifacts/api-server/wrangler.jsonc` publiceras inte. Den separata testworkern är `media-hub-v2-test` och styrs av `artifacts/api-server/wrangler.test.jsonc`.
+**Status 5 december 2026:** production är HostUp (`v2-local-foundation`). Avsnitten om Neon nedan är **historiska** — använd inte `neon.tech`-värdar i lokal `.env`.
+
+24 oktober 2026. Då var den levande sajten kvar på Vercel `main`. DNS för media.emmyzettergren.se pekar nu på HostUp. `artifacts/api-server/wrangler.jsonc` publiceras inte. Den separata testworkern är `media-hub-v2-test` och styrs av `artifacts/api-server/wrangler.test.jsonc`.
 
 ## Vad som är provat lokalt
 
@@ -48,9 +50,10 @@ CPU före ändringen, version `03eea340`: ofiltrerad katalog 148 ms CPU och 1687
 
 ## Databas
 
-Postgres stannar på Neon. Officiell väg från en worker är `pg` 8.16.3 eller nyare via Hyperdrive. Repot har `pg` 8.20.0. Hyperdrive är inte skapad. Den lokala harnessen anropar inte Neon. Testworkern ovan anropar bara `mediahub_restore_empty`.
+**Nu:** HostUp Postgres via `DATABASE_URL` på VPS (inte Neon).  
+**Historik (Workers-experiment):** Officiell väg från en worker var `pg` via Hyperdrive. Repot har `pg` 8.20.0. Hyperdrive skapades inte. Den lokala harnessen anropar inte Neon.
 
-## Neon 24 oktober 2026
+## Neon 24 oktober 2026 (historik)
 
 Kontot visar Free Plan, 0 dollar per månad. Mediahub har högst 2 CU. Tidigare upplupet 3,49 dollar står kvar.
 
