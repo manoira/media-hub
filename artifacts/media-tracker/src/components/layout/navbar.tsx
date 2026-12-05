@@ -2,7 +2,7 @@ import { Link, useLocation } from "wouter";
 import { Search, Film, Compass, BarChart2, Bookmark, BookOpen, Library, List, Menu, Bell, Sparkles, Tv, KeyRound, Archive, ClipboardCheck, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { useGetUnreadNotificationCount, getGetUnreadNotificationCountQueryKey } from "@workspace/api-client-react";
 import { cn } from "@/lib/utils";
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 type NavLink = { href: string; label: string; icon: LucideIcon; match?: (path: string) => boolean };
 
 const mainNavLinks: NavLink[] = [
-  { href: "/", label: "My list", icon: Bookmark, match: (path: string) => path === "/" || path === "/lists" || path === "/watchlist" },
+  { href: "/", label: "Tracking", icon: Bookmark, match: (path: string) => path === "/" || path === "/lists" || path === "/watchlist" },
   { href: "/browse", label: "Browse", icon: Compass },
   { href: "/discover", label: "Discover", icon: Sparkles },
   { href: "/stats", label: "Stats", icon: BarChart2 },
@@ -49,15 +49,41 @@ export function Navbar({ isBooks }: { isBooks: boolean }) {
   const [location, setLocation] = useLocation();
   const activeNavLinks = isBooks ? bookNavLinks : mainNavLinks;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return new URLSearchParams(window.location.search).get("q") ?? "";
+  });
   const { data: unreadData } = useGetUnreadNotificationCount({
     query: { queryKey: getGetUnreadNotificationCountQueryKey(), enabled: !isBooks },
   });
   const unreadCount = unreadData?.count ?? 0;
 
+  useEffect(() => {
+    if (!location.startsWith("/search")) return;
+    const q = new URLSearchParams(window.location.search).get("q") ?? "";
+    setSearchQuery(q);
+  }, [location]);
+
+  useEffect(() => {
+    if (isBooks) return;
+    const trimmed = searchQuery.trim();
+    const timer = setTimeout(() => {
+      if (!trimmed) {
+        if (location.startsWith("/search")) setLocation("/search", { replace: true });
+        return;
+      }
+      const next = `/search?q=${encodeURIComponent(trimmed)}`;
+      if (`${window.location.pathname}${window.location.search}` !== next) {
+        setLocation(next, { replace: location.startsWith("/search") });
+        setIsMenuOpen(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery, isBooks, location, setLocation]);
+
   const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    const query = formData.get("q") as string;
+    const query = searchQuery.trim();
     if (query) {
       setLocation(`/search?q=${encodeURIComponent(query)}`);
       setIsMenuOpen(false);
@@ -123,8 +149,11 @@ export function Navbar({ isBooks }: { isBooks: boolean }) {
               <Input
                 type="search"
                 name="q"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder="Search movies, TV, people & tags..."
                 className="pl-8 bg-muted/50 border-none focus-visible:ring-1 xl:w-[240px]"
+                autoComplete="off"
               />
             </form>
           </div>}
@@ -149,8 +178,11 @@ export function Navbar({ isBooks }: { isBooks: boolean }) {
                 <Input
                   type="search"
                   name="q"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
                   placeholder="Search..."
                   className="pl-8 bg-muted"
+                  autoComplete="off"
                 />
               </form>}
               {!isBooks && <nav aria-label="More options" className="flex flex-1 flex-col space-y-3">

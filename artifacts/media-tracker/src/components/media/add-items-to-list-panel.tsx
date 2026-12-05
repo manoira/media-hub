@@ -109,8 +109,8 @@ export function AddItemsToListPanel({ listId, listMembershipKeys }: AddItemsToLi
       <div>
         <h2 className="text-lg font-semibold">Add titles</h2>
         <p className="text-sm text-muted-foreground mt-1">
-          From My List — keeps your watch status. From Discover — adds without tracking
-          (won&apos;t appear on My List until you add it there).
+          From Tracking — keeps your watch status. From Discover — adds without tracking
+          (won&apos;t appear on Tracking until you add it there).
         </p>
       </div>
 
@@ -121,7 +121,7 @@ export function AddItemsToListPanel({ listId, listMembershipKeys }: AddItemsToLi
           size="sm"
           onClick={() => setMode("tracked")}
         >
-          My List
+          Tracking
         </Button>
         <Button
           type="button"
@@ -137,7 +137,7 @@ export function AddItemsToListPanel({ listId, listMembershipKeys }: AddItemsToLi
         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
         <Input
           type="search"
-          placeholder={mode === "tracked" ? "Search My List..." : "Search movies & TV..."}
+          placeholder={mode === "tracked" ? "Search Tracking..." : "Search movies & TV..."}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           className="pl-8 pr-8"

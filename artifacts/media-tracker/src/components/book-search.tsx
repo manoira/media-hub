@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Plus, Search } from "lucide-react";
+import { BookOpen, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -115,16 +115,16 @@ export function BookCatalogResults({ term, delay = 0, onAdded }: { term: string;
 
 export function BookSearch() {
   const [term, setTerm] = useState("");
-  const [submitted, setSubmitted] = useState("");
+  const trimmed = term.trim();
   return <section aria-label="Add books" className="space-y-4 rounded-xl border bg-card p-5">
     <h2 className="font-semibold">Find and add books</h2>
-    <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); setSubmitted(term.trim()); }}>
+    <form className="flex flex-wrap gap-2" onSubmit={(event) => event.preventDefault()}>
       <Input className="min-w-48 flex-1" aria-label="Search for a new book" placeholder="Title, author or ISBN"
-        minLength={2} maxLength={200} required value={term} onChange={(event) => setTerm(event.target.value)} />
-      <Button type="submit" disabled={term.trim().length < 2}>
-        <Search className="mr-2 size-4" aria-hidden="true" />Search
-      </Button>
+        maxLength={200} value={term} onChange={(event) => setTerm(event.target.value)} autoComplete="off" />
     </form>
-    {submitted && <BookCatalogResults term={submitted} />}
+    {trimmed.length > 0 && trimmed.length < 2 && (
+      <p className="text-sm text-muted-foreground">Keep typing — results appear from 2 characters.</p>
+    )}
+    {trimmed.length >= 2 && <BookCatalogResults term={trimmed} delay={300} />}
   </section>;
 }
