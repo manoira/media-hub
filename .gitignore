@@ -19,7 +19,10 @@ node_modules
 .local/
 .wrangler/
 data/local-backup.json
+data/local-seed*.json
 data/mediahub-v2-test-20261024-export.json
+# Local TMDB seed dumps (script is committed; dumps stay private)
+.local/seed/
 deploy/my-lists-test/wrangler.local.toml
 
 # IDEs and editors
