@@ -47,18 +47,16 @@ $env:DATABASE_URL="<dev-url>"; corepack pnpm --filter @workspace/db run push    
 $env:DATABASE_URL="<dev-url>"; corepack pnpm --filter @workspace/scripts run import-data
 ```
 
-## Production (Vercel — primary)
+## Production (HostUp — primary)
 
-- **URL:** https://media.emmyzettergren.se/ (after DNS) · https://media-hub-one.vercel.app/ (Vercel alias)
-- **Host:** Vercel project `media-hub`, auto-deploys from `main` on GitHub
-- **Build:** `pnpm --filter @workspace/api-server run build` (see `vercel.json`)
+- **URL:** https://media.emmyzettergren.se/
+- **Host:** HostUp VPS `136.148.212.54` — publish from `v2-local-foundation` via `.github/workflows/hostup.yml`
+- **App path:** `/srv/media-hub/v2` · container `mediahub-v2-tmdb`
 - **Health check:** `/api/healthz`
-- **Env on Vercel:** `DATABASE_URL` (Neon **pooled** URL), `TMDB_API_KEY`, `NODE_ENV=production`, `BASE_PATH=/`
-- **Architecture:** Vite static output + serverless Express for `/api/*` (see `docs/VERCEL.md`, `api/index.mjs`)
-- **Neon production host:** `ep-wandering-morning-apbbwjdd` (us-east-1). Set this in Vercel **Production** `DATABASE_URL`. Local `.env` uses dev DB only.
-- **DNS:** At Websupport/Loopia, add **A** record `media` → `76.76.21.21` (see Vercel → Domains for current value)
-
-**Render:** Avvecklat. Suspend/delete service `media-hub` in Render Dashboard if deploy notifications still arrive after push.
+- **Env on VPS (not in git):** `DATABASE_URL` (HostUp Postgres), `TMDB_API_KEY`, `NODE_ENV=production`, `BASE_PATH=/`
+- **DNS:** A record `media.emmyzettergren.se` → `136.148.212.54` (Websupport DNS)
+- **Local `.env`:** separate **dev** Postgres only — never production HostUp `DATABASE_URL`
+- **Neon / Vercel / Render:** historical — see `docs/VERCEL.md` and `docs/CLOUDFLARE.md`
 
 ## Stack
 
@@ -105,7 +103,7 @@ $env:PORT="5174"; $env:BASE_PATH="/"; corepack pnpm --filter @workspace/media-tr
 - The root `preinstall` hook uses `sh`, which doesn't exist on Windows, so every `corepack pnpm install` ends with a benign `'sh' is not recognized ... preinstall: Failed` — package linking still completes.
 - pnpm re-runs `install` before any `run` script; on Windows that re-triggers the failing `sh` hook. Disable it locally with `corepack pnpm config set verify-deps-before-run false` (already set).
 - The frontend dev server uses `strictPort`. On Windows `localhost` resolves to IPv6 first — if another project's dev server holds the port on `::1`, you'll silently hit the wrong app. Keep one port per project (see port registry).
-- Never point local dev at the production/published `DATABASE_URL`; use a separate dev DB (Neon branch or fresh project + `import-data`).
+- Never point local dev at the production/published `DATABASE_URL`; use a separate dev DB (local Postgres or HostUp/dev + `import-data`). Neon is historical.
 
 ## Pointers
 

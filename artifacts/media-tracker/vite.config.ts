@@ -68,7 +68,8 @@ export default defineConfig({
     },
     proxy: {
       "/api": {
-        target: process.env.API_PROXY_TARGET ?? "http://localhost:5000",
+        // Prefer 127.0.0.1 over localhost — Windows may resolve localhost to ::1.
+        target: process.env.API_PROXY_TARGET ?? "http://127.0.0.1:5000",
         changeOrigin: true,
       },
     },

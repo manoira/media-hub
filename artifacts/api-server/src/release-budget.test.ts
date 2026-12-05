@@ -76,9 +76,9 @@ test("production runtime does not restore a local backup file", async () => {
   assert.equal(vercel.includes("crons"), false);
 });
 
-test("file restore is refused for production and allowed only for another host", async () => {
+test("file restore is refused for production/Neon and allowed for local HostUp-era hosts", async () => {
   const guardUrl = pathToFileURL(path.join(repoRoot, "lib/db/src/file-restore-guard.ts")).href;
-  const { fileRestoreDecision } = await import(guardUrl);
+  const { fileRestoreDecision, emptyRestoreTargetDecision, testCopyReadDecision } = await import(guardUrl);
   assert.equal(fileRestoreDecision({ nodeEnv: "production", databaseUrl: "postgres://db.example/app" }).allowed, false);
   assert.equal(
     fileRestoreDecision({
@@ -88,18 +88,28 @@ test("file restore is refused for production and allowed only for another host",
     false,
   );
   assert.equal(fileRestoreDecision({ nodeEnv: "development", databaseUrl: "not a url" }).allowed, false);
+  assert.equal(
+    fileRestoreDecision({
+      nodeEnv: "development",
+      databaseUrl: "postgres://136.148.212.54/mediahub",
+    }).allowed,
+    false,
+  );
   const dev = fileRestoreDecision({
     nodeEnv: "development",
-    databaseUrl: "postgres://ep-nameless-bread-example.neon.tech/app",
+    databaseUrl: "postgres://127.0.0.1:54329/mediahub",
   });
   assert.equal(dev.allowed, true);
-  const { emptyRestoreTargetDecision, testCopyReadDecision } = await import(guardUrl);
   assert.equal(emptyRestoreTargetDecision("postgres://ep-nameless-bread-askzdueh.example/neondb").allowed, false);
   assert.equal(emptyRestoreTargetDecision("postgres://ep-wandering-morning-example.neon.tech/neondb").allowed, false);
-  assert.equal(emptyRestoreTargetDecision("postgres://ep-misty-boat-as4ssnx0-pooler.c-4.eu-central-1.aws.neon.tech/neondb").allowed, false);
-  assert.equal(emptyRestoreTargetDecision("postgres://ep-misty-boat-as4ssnx0-pooler.c-4.eu-central-1.aws.neon.tech/mediahub_restore_empty").allowed, true);
-  assert.equal(testCopyReadDecision("postgres://ep-nameless-bread-askzdueh.example/neondb").allowed, false);
-  assert.equal(testCopyReadDecision("postgres://ep-misty-boat-as4ssnx0-pooler.c-4.eu-central-1.aws.neon.tech/neondb").allowed, true);
+  assert.equal(
+    emptyRestoreTargetDecision("postgres://ep-misty-boat-as4ssnx0-pooler.c-4.eu-central-1.aws.neon.tech/mediahub_restore_empty")
+      .allowed,
+    false,
+  );
+  assert.equal(emptyRestoreTargetDecision("postgres://127.0.0.1:54329/mediahub_restore_empty").allowed, true);
+  assert.equal(testCopyReadDecision("postgres://ep-misty-boat.example.neon.tech/neondb").allowed, false);
+  assert.equal(testCopyReadDecision("postgres://127.0.0.1:54329/mediahub_dev").allowed, true);
 });
 
 test("migrations 006-009 are additive and were not applied to a separate database", async () => {

@@ -1,12 +1,12 @@
 # Kvar på v2-local-foundation
 
-Nästa release är en privat katalog på dator och mobil. Egna listor stannar i Media Hubs databas. TV, My Lists, SIMKL och Trakt är pausade och ingen kod för dem är raderad.
+**Status 5 december 2026:** `v2-local-foundation` **är** publiceringsgrenen till HostUp (`.github/workflows/hostup.yml`). Levande sajt: https://media.emmyzettergren.se på VPS `136.148.212.54`. Neon / Vercel-`main` nedan är bakgrund — inte aktuell DB-väg.
 
-Branchen är inte mergad till `main` och deployas inte som produktion. `vercel.json` har ingen branchpinne och ingen cron. Vercel publicerar fortfarande `main` (`3c0ae94`).
+Nästa produktrelease i branchen är fortfarande en privat katalog på dator och mobil. Egna listor stannar i Media Hubs databas. TV, My Lists, SIMKL och Trakt är pausade och ingen kod för dem är raderad.
 
-Usage visade paus 24 augusti på grund av Fast Origin Transfer: 29,79 GB av den vanliga gränsen 10 GB under 1–31 augusti, nästan helt media-hub. Samma period: 628 000 funktionsanrop, 2,5 miljoner CDN-anrop och 4 timmar 38 minuter CPU. 19 september–19 oktober var origintrafiken 0 byte. Det är den verifierade överskridningen. Dimensioneringen siktar på de vanliga 10 GB.
+`vercel.json` har ingen branchpinne och ingen cron. Historiskt publicerade Vercel `main` (`3c0ae94`); HostUp har tagit över den levande domänen.
 
-19 oktober svarade `https://media.emmyzettergren.se/api/healthz` `{"status":"ok"}` efter att Vercel tillfälligt höjt gränsen. 24 oktober säger Vercel support att den kostnadsfria återaktiveringen redan är använd och hänvisar till Pro. Det bevisar inte en ny överskridning. Ingen betald uppgradering är gjord. Nästa publiceringsmål är Cloudflare Workers, men DNS och den levande sajten är kvar på Vercel `main`.
+Usage visade paus 24 augusti på grund av Fast Origin Transfer: 29,79 GB av den vanliga gränsen 10 GB under 1–31 augusti, nästan helt media-hub. Samma period: 628 000 funktionsanrop, 2,5 miljoner CDN-anrop och 4 timmar 38 minuter CPU. 19 september–19 oktober var origintrafiken 0 byte. Det är den verifierade överskridningen under Vercel-eran.
 
 ## Privat katalog — läge 19 okt 2026
 
@@ -16,8 +16,8 @@ Klart i branchen:
 - Updates läser sparade rader. Sidan anropar inte TMDB. Knappen Check for updates delar dagsbudgeten på 40.
 - Dagsbudgeten räknar varje HTTP-försök, även omsändning efter 429, 5xx eller avbrott, upp till tre försök. En träff i färsk cache räknas inte. Budgeten gäller bara manuell uppdatering och metadatafyllning.
 - TMDB-cache gallras vid skrivning: rader äldre än stale-fönstret (7 dagar om inget annat är satt), högst 400 rader, och högst 8 MB nyttolast. Ingen cron.
-- Servern läser inte `data/watchlist.json` eller `data/local-backup.json` om databasen saknas. Importskriptet vägrar när `NODE_ENV` är production eller när värden är produktionsvärden `ep-wandering-morning`.
-- Produktionsmiljöns namn, utan värden: `NODE_ENV`, `BASE_PATH`, `DATABASE_URL`, `TMDB_API_KEY` och `ALLOWED_ORIGINS` finns. `ALLOWED_ORIGINS` är `https://media.emmyzettergren.se`. `OWNER_PASSWORD` saknas. `MY_LISTS_*` och `SIMKL_TOKEN` saknas i Vercel, vilket är rätt för den här releasen.
+- Servern läser inte `data/watchlist.json` eller `data/local-backup.json` om databasen saknas. Importskriptet vägrar när `NODE_ENV` är production, när värden är Neon (`neon.tech` / legacy `ep-*`), eller HostUp-prod-IP `136.148.212.54`.
+- Produktionsmiljöns namn (HostUp VPS), utan värden: `NODE_ENV`, `BASE_PATH`, `DATABASE_URL`, `TMDB_API_KEY`, m.m. Exakta DB host/db/role läses från VPS `DATABASE_URL` — gissa inte `neondb` eller Neon-gren.
 
 TMDB-vägar som går genom samma HTTP-försök, och därför räknas när den delade budgeten är aktiv:
 
@@ -47,7 +47,7 @@ Katalog och session hämtas igen när fönstret får fokus, så ett statusbyte e
 
 Inte klart, och inte påstått som verifierat:
 
-- Vercel-produktionens databas är olöst. Exporten och restore-provet gäller testkopian från `ep-nameless-bread`, inte en verifierad produktionsbackup. Restore till `mediahub_restore_empty` på `br-proud-smoke-asy4fsyv` matchade antal och identitetshashar. Originalgrenen skrevs inte.
+- Historik: Vercel-produktionens Neon-databas var olöst under den eran. Export/restore-prov mot Neon-testkopia är historiska. Live DB nu = HostUp `DATABASE_URL` (läs host/db/role från VPS — gissa inte Neon-gren).
 - `OWNER_PASSWORD` saknas i Vercel. Inget lösenord hittas på här.
 - Produktionsmigrering, merge, DNS-byte och publicering är inte gjorda. Det som svarar på domänen är fortfarande `main`.
 
