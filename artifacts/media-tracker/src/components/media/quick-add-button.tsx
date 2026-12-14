@@ -36,9 +36,11 @@ interface QuickAddButtonProps {
   tmdbId: number;
   className?: string;
   statusOnly?: boolean;
+  /** Larger, higher-contrast trigger for dense overview cards. */
+  dense?: boolean;
 }
 
-export function QuickAddButton({ mediaType, tmdbId, className, statusOnly = false }: QuickAddButtonProps) {
+export function QuickAddButton({ mediaType, tmdbId, className, statusOnly = false, dense = false }: QuickAddButtonProps) {
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
   const { getEntry } = useWatchlistIndex();
@@ -98,18 +100,20 @@ export function QuickAddButton({ mediaType, tmdbId, className, statusOnly = fals
           onPointerDown={(e) => e.stopPropagation()}
           disabled={isPending}
           className={cn(
-            "flex items-center gap-0.5 rounded-lg px-2 py-1.5 text-xs font-semibold transition-all",
-            "bg-black/70 backdrop-blur-sm border border-white/10",
+            "flex items-center font-semibold transition-all",
+            dense
+              ? "h-9 min-w-9 gap-0.5 rounded-md border border-white/35 bg-black/90 px-1.5 shadow-md backdrop-blur-sm"
+              : "gap-0.5 rounded-lg border border-white/10 bg-black/70 px-2 py-1.5 text-xs backdrop-blur-sm",
             hoverClass,
             className,
           )}
         >
           {isPending ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />
+            <Loader2 className={cn("animate-spin text-white", dense ? "h-[18px] w-[18px]" : "h-3.5 w-3.5")} />
           ) : (
-            <Icon className={cn("h-3.5 w-3.5", iconColor)} />
+            <Icon className={cn(dense ? "h-[18px] w-[18px]" : "h-3.5 w-3.5", iconColor, dense && "drop-shadow")} />
           )}
-          <ChevronDown className="ml-0.5 h-2.5 w-2.5 text-white/60" />
+          <ChevronDown className={cn(dense ? "h-3.5 w-3.5 text-white/90" : "ml-0.5 h-2.5 w-2.5 text-white/60")} />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

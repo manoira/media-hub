@@ -113,12 +113,12 @@ export function MediaCard({
         )}
 
         {isDense ? (
-          <div className="absolute bottom-1 right-1 z-20 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+          <div className="absolute bottom-1.5 right-1.5 z-20 opacity-90 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:hover)]:opacity-70 [@media(hover:hover)]:group-hover:opacity-100">
             <QuickAddButton
               mediaType={item.mediaType as "movie" | "tv"}
               tmdbId={item.tmdbId}
               statusOnly={isWatchlistItem}
-              className="h-7 w-7 scale-90"
+              dense
             />
           </div>
         ) : isTracking && isWatchlistItem ? (
