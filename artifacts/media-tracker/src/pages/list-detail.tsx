@@ -20,6 +20,7 @@ import { SharedFilterBar, type MediaTypeTab } from "@/components/lists/shared-fi
 import { useListViewMode } from "@/hooks/use-list-view-mode";
 import { WatchlistListRow } from "@/components/media/watchlist-list-row";
 import { TvProgressBatchProvider } from "@/components/media/tv-progress-batch-provider";
+import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -230,20 +231,31 @@ export function ListDetailPage() {
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+              <div
+                className={
+                  viewMode === "dense"
+                    ? "grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 xl:grid-cols-12"
+                    : "grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
+                }
+              >
                 {displayItems.map(item => (
                   <div key={item.listItemId ?? `${item.mediaType}-${item.tmdbId}`} className="group/item relative">
                     <MediaCard
                       item={item}
-                      variant="tracking"
-                      showProgress={item.tracked && item.mediaType === "tv"}
+                      variant={viewMode === "dense" ? "dense" : "tracking"}
+                      showProgress={viewMode !== "dense" && item.tracked && item.mediaType === "tv"}
                       showStatus={item.tracked}
                     />
                     {canRemove && item.listItemId != null ? (
                       <Button
                         variant="destructive"
                         size="sm"
-                        className="absolute right-2 top-2 z-30 h-7 text-xs opacity-0 group-hover/item:opacity-100"
+                        className={cn(
+                          "absolute z-30 opacity-0 group-hover/item:opacity-100",
+                          viewMode === "dense"
+                            ? "right-0.5 top-0.5 h-6 px-1.5 text-[10px]"
+                            : "right-2 top-2 h-7 text-xs",
+                        )}
                         onClick={() =>
                           removeItem.mutate(
                             { id: listId, listItemId: item.listItemId! },

@@ -3,9 +3,9 @@ import {
   ArrowDownUp,
   Filter,
   Grid2X2,
+  LayoutGrid,
   LayoutList,
   Search,
-  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -129,6 +129,7 @@ export function SharedFilterBar({
               className="h-7 w-7"
               onClick={() => onViewModeChange("list")}
               aria-label="List view"
+              aria-pressed={viewMode === "list"}
             >
               <LayoutList className="h-3.5 w-3.5" />
             </Button>
@@ -139,8 +140,21 @@ export function SharedFilterBar({
               className="h-7 w-7"
               onClick={() => onViewModeChange("grid")}
               aria-label="Grid view"
+              aria-pressed={viewMode === "grid"}
             >
               <Grid2X2 className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              type="button"
+              size="icon"
+              variant={viewMode === "dense" ? "secondary" : "ghost"}
+              className="h-7 w-7"
+              onClick={() => onViewModeChange("dense")}
+              aria-label="Dense overview"
+              aria-pressed={viewMode === "dense"}
+              title="Dense overview"
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
             </Button>
           </div>
         ) : null}
