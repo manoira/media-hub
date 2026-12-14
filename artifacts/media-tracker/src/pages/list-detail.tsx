@@ -12,10 +12,10 @@ import { MediaCard } from "@/components/media/media-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { RefreshCw, ChevronLeft, MoreHorizontal } from "lucide-react";
+import { RefreshCw, ChevronLeft, MoreHorizontal, PlusCircle } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ListsSectionLayout } from "@/components/lists/lists-section-layout";
-import { AddItemsToListPanel } from "@/components/media/add-items-to-list-panel";
+import { AddItemsToListDialog } from "@/components/media/add-items-to-list-dialog";
 import { SharedFilterBar, type MediaTypeTab } from "@/components/lists/shared-filter-bar";
 import { useListViewMode } from "@/hooks/use-list-view-mode";
 import { WatchlistListRow } from "@/components/media/watchlist-list-row";
@@ -72,6 +72,7 @@ export function ListDetailPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [mediaType, setMediaType] = useState<MediaTypeTab>("all");
   const [sortBy, setSortBy] = useState("title");
+  const [addTitlesOpen, setAddTitlesOpen] = useState(false);
 
   const { data: list, isLoading } = useGetCustomList(listId, {
     query: { enabled: !Number.isNaN(listId), queryKey: getGetCustomListQueryKey(listId) },
@@ -163,6 +164,16 @@ export function ListDetailPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            {list.kind === "manual" ? (
+              <Button
+                size="sm"
+                className="gap-2"
+                onClick={() => setAddTitlesOpen(true)}
+              >
+                <PlusCircle className="h-4 w-4" />
+                Add titles
+              </Button>
+            ) : null}
             {canRefresh ? (
               <Button
                 variant="outline"
@@ -213,10 +224,6 @@ export function ListDetailPage() {
           onSortChange={setSortBy}
           filterPanel={<p className="text-sm text-muted-foreground">No extra filters for list view yet.</p>}
         />
-
-        {list.kind === "manual" ? (
-          <AddItemsToListPanel listId={listId} listMembershipKeys={listMembershipKeys} />
-        ) : null}
 
         {displayItems.length ? (
           <TvProgressBatchProvider tmdbIds={tvProgressIds}>
@@ -274,9 +281,24 @@ export function ListDetailPage() {
         ) : (
           <div className="rounded-2xl border border-border/50 bg-card py-20 text-center">
             <p className="text-lg text-muted-foreground">This list is empty.</p>
+            {list.kind === "manual" ? (
+              <Button className="mt-4 gap-2" onClick={() => setAddTitlesOpen(true)}>
+                <PlusCircle className="h-4 w-4" />
+                Add titles
+              </Button>
+            ) : null}
           </div>
         )}
       </div>
+
+      {list.kind === "manual" ? (
+        <AddItemsToListDialog
+          open={addTitlesOpen}
+          onOpenChange={setAddTitlesOpen}
+          listId={listId}
+          listMembershipKeys={listMembershipKeys}
+        />
+      ) : null}
     </ListsSectionLayout>
   );
 }
