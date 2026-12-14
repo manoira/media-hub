@@ -102,18 +102,18 @@ export function QuickAddButton({ mediaType, tmdbId, className, statusOnly = fals
           className={cn(
             "flex items-center font-semibold transition-all",
             dense
-              ? "h-9 min-w-9 gap-0.5 rounded-md border border-white/35 bg-black/90 px-1.5 shadow-md backdrop-blur-sm"
+              ? "h-8 w-8 justify-center rounded-md border border-white/35 bg-black/90 p-0 shadow-md backdrop-blur-sm"
               : "gap-0.5 rounded-lg border border-white/10 bg-black/70 px-2 py-1.5 text-xs backdrop-blur-sm",
             hoverClass,
             className,
           )}
         >
           {isPending ? (
-            <Loader2 className={cn("animate-spin text-white", dense ? "h-[18px] w-[18px]" : "h-3.5 w-3.5")} />
+            <Loader2 className={cn("animate-spin text-white", dense ? "h-3 w-3" : "h-3.5 w-3.5")} />
           ) : (
-            <Icon className={cn(dense ? "h-[18px] w-[18px]" : "h-3.5 w-3.5", iconColor, dense && "drop-shadow")} />
+            <Icon className={cn(dense ? "h-3 w-3 drop-shadow" : "h-3.5 w-3.5", iconColor)} />
           )}
-          <ChevronDown className={cn(dense ? "h-3.5 w-3.5 text-white/90" : "ml-0.5 h-2.5 w-2.5 text-white/60")} />
+          {!dense && <ChevronDown className="ml-0.5 h-2.5 w-2.5 text-white/60" />}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
