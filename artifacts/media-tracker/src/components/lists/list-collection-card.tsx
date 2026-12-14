@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "wouter";
 import type { CustomListSummary } from "@workspace/api-client-react";
 import { Badge } from "@/components/ui/badge";
@@ -9,9 +10,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { EditListDialog } from "@/components/lists/edit-list-dialog";
 import { getTmdbImageUrl } from "@/lib/utils";
 import { cn } from "@/lib/utils";
-import { MoreHorizontal, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 
 function listKindLabel(kind: string, smartMode?: string | null) {
   if (kind === "manual") return "Manual";
@@ -26,6 +28,7 @@ interface ListCollectionCardProps {
 }
 
 export function ListCollectionCard({ list, onDelete, className }: ListCollectionCardProps) {
+  const [editOpen, setEditOpen] = useState(false);
   const posters = list.previewPosters ?? [];
   const slots = Array.from({ length: 4 }, (_, i) => posters[i] ?? null);
 
@@ -93,6 +96,13 @@ export function ListCollectionCard({ list, onDelete, className }: ListCollection
             <DropdownMenuItem asChild>
               <Link href={`/lists/${list.id}`}>Open list</Link>
             </DropdownMenuItem>
+            <DropdownMenuItem
+              className="cursor-pointer"
+              onSelect={() => setEditOpen(true)}
+            >
+              <Pencil className="mr-2 h-4 w-4" />
+              Edit list
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               className="cursor-pointer text-destructive focus:text-destructive"
@@ -104,6 +114,8 @@ export function ListCollectionCard({ list, onDelete, className }: ListCollection
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      <EditListDialog list={list} open={editOpen} onOpenChange={setEditOpen} />
     </div>
   );
 }
