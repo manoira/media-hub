@@ -31,13 +31,13 @@ export function ListsCollectionsPage() {
     <>
       <ListsSectionLayout activeSection="collections" contextTabs={createListButton}>
         {isLoading ? (
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="aspect-video rounded-2xl" />
+              <Skeleton key={i} className="aspect-[5/2] rounded-2xl sm:aspect-[3/1]" />
             ))}
           </div>
         ) : lists?.length ? (
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5 lg:grid-cols-3">
             {lists.map((list) => (
               <ListCollectionCard
                 key={list.id}

@@ -1,0 +1,75 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyBookEdits, BookEditError, savedSeries } from "./book-edits";
+import type { LibraryBook } from "./books-import";
+
+function book(id: string, title: string): LibraryBook {
+  return { id, title, author: "Author", status: "want-to-read", isbns: [], tags: ["Mystery"], goodreads: [], storytel: [] };
+}
+
+test("several owned formats can be saved and mark the book as owned", () => {
+  const [updated] = applyBookEdits([book("a", "One")], "a", { ownedFormats: ["pocket", "hardcover", "pocket"] });
+  assert.equal(updated.owned, true);
+  assert.deepEqual(updated.ownedFormats, ["hardcover", "pocket"]);
+  const [cleared] = applyBookEdits([updated], "a", { owned: false });
+  assert.equal(cleared.owned, false);
+  assert.deepEqual(cleared.ownedFormats, []);
+});
+
+test("status, ownership and formats stay independent", () => {
+  const [updated] = applyBookEdits([book("a", "One")], "a", { status: "read", owned: true, formats: ["audio", "physical", "audio"] });
+  assert.equal(updated.status, "read");
+  assert.equal(updated.owned, true);
+  assert.deepEqual(updated.formats, ["physical", "audio"]);
+});
+
+test("tags can be added, renamed and removed as one saved list", () => {
+  const [updated] = applyBookEdits([book("a", "One")], "a", { tags: [" Mystery ", "Classic", "Mystery"] });
+  assert.deepEqual(updated.tags, ["Mystery", "Classic"]);
+  const [sameSpelling] = applyBookEdits([book("a", "One")], "a", { tags: ["Mystery", "mystery"] });
+  assert.deepEqual(sameSpelling.tags, ["Mystery"]);
+  assert.throws(() => applyBookEdits([book("a", "One")], "a", { tags: [""] }), BookEditError);
+});
+
+function libraryAfter(books: LibraryBook[], changed: LibraryBook[]) {
+  return books.map((item) => changed.find((updated) => updated.id === item.id) ?? item);
+}
+
+test("series links are saved on every selected book and removed from the others", () => {
+  const books = [book("a", "One"), book("b", "Two"), book("c", "Three")];
+  const first = applyBookEdits(books, "a", {
+    series: { name: "Hercule Poirot", memberIds: ["a", "b"] },
+  });
+  assert.equal(first.length, 2);
+  const series = savedSeries(first[0])[0];
+  assert.equal(series?.name, "Hercule Poirot");
+  assert.equal(series?.id, savedSeries(first[1])[0]?.id);
+  const second = applyBookEdits(libraryAfter(books, first), "a", { series: { id: series?.id, name: "Hercule Poirot", memberIds: ["a"] } });
+  const removed = second.find((item) => item.id === "b");
+  assert.equal(removed?.series, undefined);
+  assert.equal(savedSeries(second.find((item) => item.id === "a")!)[0]?.id, series?.id);
+});
+
+test("one author can have several series and a book keeps the ones that remain", () => {
+  const books = [book("a", "One"), book("b", "Two"), book("c", "Three")];
+  const first = applyBookEdits(books, "a", { series: { name: "Zebra", memberIds: ["a", "b"] } });
+  const second = applyBookEdits(libraryAfter(books, first), "a", { series: { name: "Alpha", memberIds: ["a", "c"] } });
+  const bookA = second.find((item) => item.id === "a")!;
+  assert.deepEqual(savedSeries(bookA).map((item) => item.name), ["Alpha", "Zebra"]);
+  assert.equal(savedSeries(second.find((item) => item.id === "c")!)[0]?.name, "Alpha");
+  const alpha = savedSeries(bookA).find((item) => item.name === "Alpha")!;
+  const third = applyBookEdits(libraryAfter(libraryAfter(books, first), second), "a", { series: { id: alpha.id } });
+  assert.deepEqual(savedSeries(third.find((item) => item.id === "a")!).map((item) => item.name), ["Zebra"]);
+  assert.equal(third.find((item) => item.id === "c"), undefined);
+});
+
+test("a series only accepts books by the same author", () => {
+  const other = { ...book("c", "Three"), author: "Someone Else" };
+  assert.throws(() => applyBookEdits([book("a", "One"), other], "a", { series: { name: "Poirot", memberIds: ["a", "c"] } }), /same author/);
+});
+
+test("an older single series is kept when another series is added", () => {
+  const legacy = { ...book("a", "One"), series: { id: "series-old", name: "Old" } };
+  const updated = applyBookEdits([legacy, book("b", "Two")], "a", { series: { name: "New", memberIds: ["a"] } });
+  assert.deepEqual(savedSeries(updated[0]).map((item) => item.name), ["New", "Old"]);
+});
