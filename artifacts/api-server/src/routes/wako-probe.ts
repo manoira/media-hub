@@ -27,7 +27,7 @@ router.get("/wako-probe", (_req, res) => {
     reviewed: REVIEWED_MY_LISTS,
     television,
     hostingNote:
-      "Media Hub stays on Vercel and Neon. The My Lists test catalog is a separate install you control, pinned to the reviewed version. It is not deployed from this step, and mylistsaddon.com is not called.",
+      "Media Hub production is on HostUp (Neon is historical). The My Lists test catalog is a separate install you control, pinned to the reviewed version. It is not deployed from this step, and mylistsaddon.com is not called.",
   });
 });
 

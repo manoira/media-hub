@@ -11,7 +11,21 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const session = useOwnerSession();
 
   if (session.isLoading) {
-    return <div className="min-h-screen bg-background" />;
+    return (
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center px-4">
+        <p className="text-sm text-muted-foreground">Loading Media Hub…</p>
+      </div>
+    );
+  }
+
+  if (session.isError) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center px-4">
+        <p className="text-sm text-destructive">
+          Could not reach the local API. Is it running on port 5000?
+        </p>
+      </div>
+    );
   }
 
   if (!session.data?.authenticated) {

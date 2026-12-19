@@ -3,10 +3,15 @@ import { createServer } from "node:http";
 import { after, describe, it } from "node:test";
 import { pool } from "@workspace/db";
 import app from "./app";
-import { sessionCookieAttributes } from "./lib/owner-session";
+import { ownerAuthDisabled, sessionCookieAttributes } from "./lib/owner-session";
 import { manualBudgetSurface, takeBudget } from "./lib/tmdb-budget";
 
 const BUDGET_SURFACE = "manual:release-guard-test";
+
+function clearDevAuthBypass(): void {
+  delete process.env.DISABLE_OWNER_AUTH;
+  delete process.env.DEV_NO_AUTH;
+}
 
 function listen(): Promise<{ url: string; close: () => Promise<void> }> {
   const server = createServer(app);
@@ -29,6 +34,8 @@ describe("private catalog guards", () => {
   });
 
   it("keeps health and session open and requires a session for TMDB routes", async () => {
+    clearDevAuthBypass();
+    assert.equal(ownerAuthDisabled(), false);
     assert.equal(app.get("trust proxy"), 1);
     assert.match(sessionCookieAttributes("production"), /Secure/);
     assert.equal(sessionCookieAttributes("production").includes("Domain="), false);

@@ -9,7 +9,7 @@ import { runningInWorkers } from "./lib/workers-runtime";
 
 function allowedOrigins(): Set<string> {
   const configured = process.env.ALLOWED_ORIGINS
-    ?? "http://localhost:5174,http://127.0.0.1:5174";
+    ?? "http://localhost:5174,http://127.0.0.1:5174,http://localhost:5180,http://127.0.0.1:5180";
   return new Set(configured.split(",").map((origin) => origin.trim()).filter(Boolean));
 }
 

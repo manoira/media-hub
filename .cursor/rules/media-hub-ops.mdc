@@ -7,16 +7,19 @@ alwaysApply: true
 
 See `docs/DEV-WORKFLOW.md` for daily dev + push flow. Use **`/push`** or say **push** for guided deploy with options.
 
-## Production (Vercel — primary)
+## Production (HostUp — primary)
 
 - URL: https://media.emmyzettergren.se
-- Auto-deploy from `main` via `vercel.json`
+- Publish: push to `v2-local-foundation` → `.github/workflows/hostup.yml` → VPS `136.148.212.54`
+- App path on VPS: `/srv/media-hub/v2` · container `mediahub-v2-tmdb`
 - Health: `/api/healthz`
-- Env (Vercel dashboard): `DATABASE_URL` (Neon pooled), `TMDB_API_KEY`, `NODE_ENV=production`, `BASE_PATH=/`
+- Env on VPS (not in git): `DATABASE_URL` (HostUp Postgres), `TMDB_API_KEY`, `NODE_ENV=production`, `BASE_PATH=/`, `OWNER_PASSWORD` as configured
+
+Neon is **historical**. Do not restore Neon hosts into local `.env`.
 
 ## Local secrets
 
-`artifacts/api-server/.env` — **dev Neon only**. Never use prod `DATABASE_URL` locally.
+`artifacts/api-server/.env` — **dev Postgres only** (local embedded or a separate HostUp/dev DB). Never use production `DATABASE_URL` locally.
 
 ## Key commands
 

@@ -6,6 +6,17 @@ const COOKIE = "mh_session";
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const CSRF_HEADER = "x-media-hub-request";
 
+/**
+ * Local/dev only: skip owner password + session cookie.
+ * Never active when NODE_ENV=production (HostUp/prod).
+ * Set DISABLE_OWNER_AUTH=1 (or DEV_NO_AUTH=1) in artifacts/api-server/.env.
+ */
+export function ownerAuthDisabled(): boolean {
+  if ((process.env.NODE_ENV ?? "").toLowerCase() === "production") return false;
+  const flag = (process.env.DISABLE_OWNER_AUTH ?? process.env.DEV_NO_AUTH ?? "").trim().toLowerCase();
+  return flag === "1" || flag === "true" || flag === "yes";
+}
+
 export function ownerPasswordConfigured(): boolean {
   return Boolean(process.env.OWNER_PASSWORD?.trim());
 }
@@ -54,6 +65,7 @@ export async function readSessionToken(req: Request): Promise<string | null> {
 }
 
 export async function isOwnerRequest(req: Request): Promise<boolean> {
+  if (ownerAuthDisabled()) return true;
   return (await readSessionToken(req)) !== null;
 }
 
@@ -97,6 +109,10 @@ function requestPath(req: Request): string {
 
 export async function ownerGate(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
+    if (ownerAuthDisabled()) {
+      next();
+      return;
+    }
     const path = requestPath(req);
     if (isPublicApi(req.method, path)) {
       next();

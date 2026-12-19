@@ -43,7 +43,7 @@ Options:
 Requires TMDB_API_KEY and DATABASE_URL (loads artifacts/api-server/.env if unset).
 
 Prod deploy order:
-  1. Run lib/db/migrations/001_add_original_language.sql in Neon
+  1. Run lib/db/migrations/001_add_original_language.sql against the target Postgres (dev or intentional HostUp migrate)
   2. Deploy API code
   3. Run this script with --apply against prod DATABASE_URL
 `);

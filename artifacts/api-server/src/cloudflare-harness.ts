@@ -50,16 +50,18 @@ app.get("/__worker/list", (_req, res) => {
   res.json(item);
 });
 
-const RESTORE_BRANCH = "br-proud-smoke-asy4fsyv";
 const RESTORE_DATABASE = "mediahub_restore_empty";
 const PROBE_TMDB_ID = 990000241;
 
 async function restoreDbOrRefuse(res: { status: (code: number) => { json: (body: unknown) => void } }): Promise<boolean> {
-  const found = await pool.query(
-    "SELECT current_database() AS database, current_setting('neon.branch_id', true) AS branch_id",
-  );
-  const row = found.rows[0] as { database?: string; branch_id?: string } | undefined;
-  if (row?.database !== RESTORE_DATABASE || row.branch_id !== RESTORE_BRANCH) {
+  const databaseUrl = process.env.DATABASE_URL ?? "";
+  if (databaseUrl.toLowerCase().includes("neon.tech")) {
+    res.status(403).json({ error: "refused" });
+    return false;
+  }
+  const found = await pool.query("SELECT current_database() AS database");
+  const row = found.rows[0] as { database?: string } | undefined;
+  if (row?.database !== RESTORE_DATABASE) {
     res.status(403).json({ error: "refused" });
     return false;
   }
@@ -71,7 +73,7 @@ app.get("/__worker/db", async (_req, res) => {
   const counts = await pool.query(
     "SELECT (SELECT count(*)::int FROM watchlist) AS watchlist, (SELECT count(*)::int FROM custom_lists) AS lists",
   );
-  res.json({ database: RESTORE_DATABASE, branchId: RESTORE_BRANCH, ...counts.rows[0] });
+  res.json({ database: RESTORE_DATABASE, ...counts.rows[0] });
 });
 
 app.post("/__worker/locks-real", async (_req, res) => {

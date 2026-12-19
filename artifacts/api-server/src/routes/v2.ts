@@ -25,16 +25,16 @@ import { readTmdbUsage, recordLocalRead } from "../lib/tmdb-cache";
 const router: IRouter = Router();
 
 const hosting = {
-  decision: "stay",
-  checkedOn: "2026-10-18",
-  summary: "Media Hub stays on Vercel and Neon. A separate My Lists test install can be pointed at later. Moving Media Hub itself is not part of this work.",
+  decision: "hostup",
+  checkedOn: "2026-12-05",
+  summary: "Media Hub production runs on the HostUp VPS (v2-local-foundation publish). Neon is historical. A separate My Lists test install can be pointed at later.",
   reasons: [
     "The catalog uses Postgres arrays, jsonb rules, and unique indexes. D1 is not a drop-in replacement.",
     "Owner sessions, login throttling, and the list export lock are rows in Postgres, so a second instance shares them.",
-    "The dev catalog is already on Neon. Moving it is a separate rehearsed restore, not part of this local pass.",
+    "Live DATABASE_URL is whatever is configured on HostUp — not a Neon branch.",
     "My Lists and SIMKL secrets are server environment variables. A value there means configured, not that the remote account was verified.",
   ],
-  notDoing: "No production cutover and no shutdown of the current host.",
+  notDoing: "No merge/publish from this note alone; publish only via HostUp workflow on v2-local-foundation when Emmy asks.",
 };
 
 router.get("/v2/usage", async (_req, res) => {
