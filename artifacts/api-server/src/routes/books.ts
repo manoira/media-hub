@@ -123,6 +123,28 @@ router.post("/books", async (req, res) => {
   } catch { res.status(500).json({ error: "The book could not be saved. Please try again." }); }
 });
 
+router.delete("/books/:bookId", async (req, res) => {
+  const bookId = String(req.params.bookId ?? "");
+  if (!bookId || bookId.length > 200) {
+    res.status(400).json({ error: "Choose a book to remove." });
+    return;
+  }
+  try {
+    const removed = await withBookLibrary(async (client) => {
+      const result = await client.query("DELETE FROM book_library WHERE id = $1", [bookId]);
+      return result.rowCount ?? 0;
+    });
+    if (!removed) {
+      res.status(404).json({ error: "This book is not in your library." });
+      return;
+    }
+    res.set("Cache-Control", "private, no-store");
+    res.json({ removed: true, id: bookId });
+  } catch {
+    res.status(500).json({ error: "The book could not be removed. Please try again." });
+  }
+});
+
 router.patch("/books/:bookId", async (req, res) => {
   const bookId = String(req.params.bookId ?? "");
   const body = req.body;

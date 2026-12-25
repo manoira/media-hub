@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookmarkCheck, BookmarkPlus, BookOpen, ChevronDown, Eye, Loader2, Star, type LucideIcon } from "lucide-react";
+import { BookmarkCheck, BookmarkPlus, BookOpen, ChevronDown, Eye, Loader2, Star, X, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
@@ -98,6 +98,19 @@ export function bookAuthor(book: LibraryBookCard) {
   return book.author || book.openLibrary?.authors.join(", ") || "";
 }
 
+export function useRemoveBook() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => readBookResponse<{ removed: true; id: string }>(await fetch(`/api/books/${encodeURIComponent(id)}`, {
+      method: "DELETE", credentials: "include", headers: { "x-media-hub-request": "1" },
+    })),
+    onSuccess: (_result, id) => {
+      queryClient.setQueryData<LibraryBookCard[]>(bookLibraryKey, (current) => current?.filter((book) => book.id !== id));
+      void queryClient.invalidateQueries({ queryKey: ["book-search"] });
+    },
+  });
+}
+
 export function useUpdateBook() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -173,15 +186,33 @@ function OwnedStar({ book }: { book: LibraryBookCard }) {
   );
 }
 
-export function BookCoverWithStatus({ book, children, showOwnership = false }: { book: LibraryBookCard; children: ReactNode; showOwnership?: boolean }) {
+function RemoveSavedBookButton({ book, onRemove, pending }: { book: LibraryBookCard; onRemove: () => void; pending?: boolean }) {
+  return (
+    <button type="button" aria-label={`Remove ${book.title} from saved books`} disabled={pending}
+      className="absolute left-2 bottom-2 z-30 flex size-7 items-center justify-center rounded-full bg-black/75 text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!pending) onRemove();
+      }}>
+      {pending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <X aria-hidden="true" className="size-4" />}
+    </button>
+  );
+}
+
+export function BookCoverWithStatus({ book, children, showOwnership = false, onRemove, removePending = false }: {
+  book: LibraryBookCard; children: ReactNode; showOwnership?: boolean; onRemove?: () => void; removePending?: boolean;
+}) {
   const config = readingStatusStyles[book.status];
   return (
-    <div className="relative">
+    <div className="group relative">
       {children}
       <Badge className={cn("pointer-events-none absolute left-2 top-2 z-10 px-1.5 py-0.5 text-[10px] shadow-lg", config.badgeClass)}>
         {readingStatusLabels[book.status]}
       </Badge>
       {showOwnership && <OwnedStar book={book} />}
+      {onRemove && <RemoveSavedBookButton book={book} onRemove={onRemove} pending={removePending} />}
       <div className="absolute bottom-2 right-2 z-20">
         <BookStatusMenu book={book} />
       </div>
