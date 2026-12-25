@@ -4,6 +4,8 @@ import type { LibraryBook } from "./books-import";
 import { catalogMetadata } from "./book-search-data";
 import { openLibraryRequest } from "./open-library-request";
 import { canonicalIsbn, chooseOpenLibraryMetadata, parseOpenLibraryBatch, type OpenLibraryMetadata } from "./open-library-data";
+import { cachedCoverUrl, coverCacheRows, startCoverFill } from "./book-cover-fill";
+import { isOpenLibraryCoverUrl } from "./book-cover-match";
 
 type CacheRow = {
   isbn: string;
@@ -65,7 +67,7 @@ export async function openLibraryMetadata(): Promise<Map<string, OpenLibraryMeta
 }
 
 export async function openLibraryCoverage() {
-  const [books, rows] = await Promise.all([catalog(), cachedRows()]);
+  const [books, rows, covers] = await Promise.all([catalog(), cachedRows(), coverCacheRows()]);
   const metadata = new Map<string, OpenLibraryMetadata>();
   for (const row of rows.values()) if (row.metadata) metadata.set(row.isbn, row.metadata);
   let checked = 0;
@@ -77,7 +79,7 @@ export async function openLibraryCoverage() {
     const isbns = [...new Set(book.isbns.map(canonicalIsbn).filter((isbn): isbn is string => Boolean(isbn)))];
     const match = chooseOpenLibraryMetadata(book, metadata) ?? catalogMetadata(book);
     if (match) matched++;
-    if (match?.coverUrl) withCover++;
+    if (isOpenLibraryCoverUrl(match?.coverUrl) || cachedCoverUrl(book.id, covers.get(book.id))) withCover++;
     if (!isbns.length) { withoutIsbn++; continue; }
     if (isbns.every((isbn) => rows.has(isbn) && rows.get(isbn)?.status !== "error")) checked++;
     if (isbns.some((isbn) => rows.get(isbn)?.status === "error")) failed++;
@@ -143,6 +145,6 @@ export function startOpenLibrarySync(): boolean {
   void synchronize().catch(() => {
     lastError = "Book metadata could not be saved. Try again.";
     logger.warn("Open Library synchronization failed");
-  }).finally(() => { running = false; });
+  }).finally(() => { running = false; startCoverFill(); });
   return true;
 }

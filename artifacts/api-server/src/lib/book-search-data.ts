@@ -62,7 +62,7 @@ export function parseLibrisBooks(payload: unknown): { books: CatalogBook[]; tota
       workId: `libris-${bibId}`, title: row.title.trim().slice(0, 1000),
       authors: creators.filter((name): name is string => typeof name === "string" && Boolean(name.trim())).slice(0, 20).map((name) => librisAuthor(name).slice(0, 300)),
       year: yearMatch ? Number(yearMatch[0]) : null,
-      coverUrl: isbn ? `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg` : null,
+      coverUrl: null,
       source: "libris", url: `https://libris.kb.se/bib/${bibId}`, ...(isbn ? { isbn } : {}),
     });
   }

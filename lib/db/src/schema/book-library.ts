@@ -1,4 +1,8 @@
-import { integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { customType, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() { return "bytea"; },
+});
 
 export const bookLibraryTable = pgTable("book_library", {
   id: text("id").primaryKey(),
@@ -37,4 +41,14 @@ export const bookMetadataJobsTable = pgTable("book_metadata_jobs", {
 export const bookCoverCacheTable = pgTable("book_cover_cache", {
   key: text("key").primaryKey(), url: text("url"),
   checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const bookCoverImagesTable = pgTable("book_cover_images", {
+  bookId: text("book_id").primaryKey(),
+  status: text("status").notNull(),
+  source: text("source"),
+  contentType: text("content_type"),
+  image: bytea("image"),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+  retryAfter: timestamp("retry_after", { withTimezone: true }),
 });

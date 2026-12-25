@@ -12,8 +12,14 @@ function databaseUrl(): string {
   return url;
 }
 
+function withClientEncoding(url: string): string {
+  return url.includes("client_encoding=")
+    ? url
+    : `${url}${url.includes("?") ? "&" : "?"}client_encoding=UTF8`;
+}
+
 function createPool(): pg.Pool {
-  const connectionString = databaseUrl();
+  const connectionString = withClientEncoding(databaseUrl());
   const isServerless = Boolean(process.env.VERCEL)
     || (typeof navigator !== "undefined" && navigator.userAgent.includes("Cloudflare-Workers"));
   const neonSsl = connectionString.includes("neon.tech")
@@ -47,7 +53,7 @@ export const pool: pg.Pool = new Proxy({} as pg.Pool, {
 export async function withDirectClient<T>(
   run: (client: pg.PoolClient) => Promise<T>,
 ): Promise<T> {
-  const connectionString = databaseUrl();
+  const connectionString = withClientEncoding(databaseUrl());
   const client = new pg.Client({
     connectionString,
     connectionTimeoutMillis: 10_000,
