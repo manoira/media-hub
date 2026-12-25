@@ -5,7 +5,7 @@ import { Search, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BookCatalogResults, BookSearch } from "@/components/book-search";
-import { BookCover, BookCoverWithStatus, bookAuthor, bookLibraryKey, ownedFormatLabels, readBookResponse, type LibraryBookCard, type OwnedFormat, type ReadingStatus } from "@/components/book-cover";
+import { BookCover, BookCoverWithStatus, bookAuthor, bookLibraryKey, ownedFormatLabels, readBookResponse, useRemoveBook, type LibraryBookCard, type OwnedFormat, type ReadingStatus } from "@/components/book-cover";
 type Coverage = { total: number; checked: number; matched: number; withCover: number; withoutIsbn: number; failed: number; running: boolean; lastError: string | null };
 const coverageKey = ["books-open-library"] as const;
 const librisKey = ["books-libris"] as const;
@@ -46,6 +46,7 @@ export function BooksPage({ view }: { view: "tracking" | "lists" | "shelf" }) {
   const [storytelFile, setStorytelFile] = useState<File>();
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
+  const removeBook = useRemoveBook();
   const coverage = useQuery({
     queryKey: coverageKey, staleTime: 0,
     queryFn: async () => readBookResponse<Coverage>(await fetch("/api/books/open-library", { credentials: "include" })),
@@ -229,13 +230,15 @@ export function BooksPage({ view }: { view: "tracking" | "lists" | "shelf" }) {
           {library.error && <div role="alert" className="space-y-2 text-sm text-destructive">
             <p>{library.error.message}</p><Button variant="outline" onClick={() => void library.refetch()}>Try again</Button>
           </div>}
+          {removeBook.error && <p role="alert" className="text-sm text-destructive">{removeBook.error.message}</p>}
           {library.isSuccess && <>
             <p className="text-sm text-muted-foreground" aria-live="polite">{filtered.length} books</p>
             {filtered.length === 0 ? <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
               {view === "shelf" && books.every((book) => !book.owned) ? "Your shelf is empty. Mark a book as owned on its page to add it here." : books.length ? "No books match your filters." : "Import your Goodreads and Storytel files to add your books."}
             </p> : <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
               {visible.map((book) => <li key={book.id} className="min-w-0 overflow-hidden rounded-xl border bg-card">
-                <BookCoverWithStatus book={book} showOwnership>
+                <BookCoverWithStatus book={book} showOwnership removePending={removeBook.isPending && removeBook.variables === book.id}
+                  onRemove={() => removeBook.mutate(book.id)}>
                   <Link href={`/books/${encodeURIComponent(book.id)}`} aria-label={`Details for ${book.title}`}
                     className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={() => setLocation(`/books/${encodeURIComponent(book.id)}`)}>
@@ -246,7 +249,7 @@ export function BooksPage({ view }: { view: "tracking" | "lists" | "shelf" }) {
                   <h2 className="break-words text-sm font-semibold leading-snug">{book.title}</h2>
                   {bookAuthor(book) && <p className="text-xs text-muted-foreground">{bookAuthor(book)}</p>}
                   {view === "shelf" && (book.ownedFormats ?? []).length > 0 && <p className="text-xs font-medium">{(book.ownedFormats ?? []).map((format) => ownedFormatLabels[format]).join(", ")}</p>}
-                  {book.tags.length > 0 && <details className="text-xs text-muted-foreground">
+                  {view === "shelf" && book.tags.length > 0 && <details className="text-xs text-muted-foreground">
                     <summary className="cursor-pointer">Tags ({book.tags.length})</summary>
                     <ul className="mt-2 flex flex-wrap gap-1">{book.tags.map((tag) => <li key={tag} className="break-all rounded border px-1.5 py-0.5">{tag}</li>)}</ul>
                   </details>}
