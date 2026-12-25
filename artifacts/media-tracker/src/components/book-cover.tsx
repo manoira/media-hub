@@ -255,9 +255,9 @@ export function BookCover({ book, compact = false }: { book: LibraryBookCard; co
     <div ref={element} className={cn("relative flex aspect-[2/3] flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-primary/15 via-muted to-background text-center", compact ? "p-1" : "gap-3 border-b p-4")}>
       {discovered.isFetching && !compact && <span role="status" className="text-xs text-muted-foreground">Söker omslag hos förlaget...</span>}
       {!compact && <BookOpen aria-hidden="true" className="size-6 shrink-0 text-primary" />}
-      <span className={compact ? "line-clamp-4 font-serif text-[9px] leading-tight" : "line-clamp-6 font-serif text-lg leading-tight"}>{book.title}</span>
+      {(!compact || !src) && <span className={compact ? "line-clamp-4 font-serif text-[9px] leading-tight" : "line-clamp-6 font-serif text-lg leading-tight"}>{book.title}</span>}
       {!compact && bookAuthor(book) && <span className="line-clamp-2 text-xs text-muted-foreground">{bookAuthor(book)}</span>}
-      {src && <img alt="" className="absolute inset-0 size-full object-cover" decoding="async" loading="lazy"
+      {src && <img alt="" className="absolute inset-0 size-full object-cover" decoding="async" loading={compact ? "eager" : "lazy"}
         onLoad={(event) => { if (event.currentTarget.naturalWidth <= 1 || event.currentTarget.naturalHeight <= 1) setFailedSources((current) => [...current, src]); }}
         onError={() => setFailedSources((current) => [...current, src])} src={src} />}
     </div>
