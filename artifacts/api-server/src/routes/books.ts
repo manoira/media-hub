@@ -154,6 +154,7 @@ router.patch("/books/:bookId", async (req, res) => {
     return;
   }
   const edit: BookEdit = {};
+  if ("title" in body) edit.title = body.title;
   if ("status" in body) edit.status = body.status;
   if ("tags" in body) edit.tags = body.tags;
   if ("owned" in body) edit.owned = body.owned;

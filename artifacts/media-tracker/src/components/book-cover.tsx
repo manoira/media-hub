@@ -44,6 +44,7 @@ export type LibraryBookCard = {
 };
 
 export type BookPatch = {
+  title?: string;
   status?: ReadingStatus;
   tags?: string[];
   owned?: boolean;

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { BookSeries, LibraryBook, OwnedFormat, ReadingFormat, ReadingStatus } from "./books-import";
 
 export type BookEdit = {
+  title?: string;
   status?: ReadingStatus;
   tags?: string[];
   owned?: boolean;
@@ -10,11 +11,21 @@ export type BookEdit = {
   series?: { id?: string; name: string; memberIds: string[] } | { id: string } | null;
 };
 
+const TITLE_MAX = 300;
+
 export class BookEditError extends Error {}
 
 const STATUSES = new Set<ReadingStatus>(["want-to-read", "reading", "read"]);
 const FORMATS: ReadingFormat[] = ["physical", "digital", "audio"];
 const OWNED_FORMATS: OwnedFormat[] = ["hardcover", "trade", "pocket"];
+
+function cleanTitle(value: unknown): string {
+  if (typeof value !== "string") throw new BookEditError("Enter a title.");
+  const title = value.trim().replace(/\s+/g, " ");
+  if (!title) throw new BookEditError("Enter a title.");
+  if (title.length > TITLE_MAX) throw new BookEditError("A title can have at most 300 characters.");
+  return title;
+}
 
 function cleanTags(value: string[]): string[] {
   if (value.length > 40) throw new BookEditError("A book can have at most 40 tags.");
@@ -129,6 +140,10 @@ export function applyBookEdits(books: LibraryBook[], bookId: string, edit: BookE
   };
 
   let working = found;
+  if (edit.title !== undefined) {
+    working = { ...working, title: cleanTitle(edit.title) };
+    save(working);
+  }
   if (edit.status !== undefined) {
     if (!STATUSES.has(edit.status)) throw new BookEditError("Choose a reading status.");
     working = { ...working, status: edit.status };

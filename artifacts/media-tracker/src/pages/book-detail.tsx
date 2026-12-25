@@ -130,6 +130,60 @@ function TagEditor({ book, library = [] }: { book: LibraryBookCard; library?: Li
   );
 }
 
+function TitleEditor({ book }: { book: LibraryBookCard }) {
+  const update = useUpdateBook();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(book.title);
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    setEditing(false);
+    setDraft(book.title);
+    setNotice("");
+  }, [book.id]);
+  useEffect(() => {
+    if (!editing) setDraft(book.title);
+  }, [book.title, editing]);
+
+  function save() {
+    const title = draft.trim().replace(/\s+/g, " ");
+    if (!title) {
+      setNotice("Enter a title.");
+      return;
+    }
+    setNotice("");
+    update.mutate({ id: book.id, patch: { title } }, { onSuccess: () => setEditing(false) });
+  }
+
+  if (!editing) {
+    return (
+      <header className="space-y-2">
+        <div className="flex flex-wrap items-start gap-3">
+          <h1 className="font-serif text-4xl leading-tight">{book.title}</h1>
+          <Button type="button" size="sm" variant="outline" onClick={() => { setDraft(book.title); setNotice(""); setEditing(true); }}>
+            Edit title
+          </Button>
+        </div>
+      </header>
+    );
+  }
+
+  return (
+    <form className="space-y-2" aria-label="Edit book title" onSubmit={(event) => { event.preventDefault(); save(); }}>
+      <label className="block space-y-1 text-sm font-medium">
+        <span>Title</span>
+        <Input aria-label="Book title" value={draft} autoFocus
+          onChange={(event) => { setDraft(event.target.value); setNotice(""); }} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" disabled={update.isPending}>{update.isPending ? "Saving title…" : "Save title"}</Button>
+        <Button type="button" size="sm" variant="outline" disabled={update.isPending} onClick={() => { setEditing(false); setDraft(book.title); setNotice(""); }}>Cancel</Button>
+      </div>
+      {notice && <p role="alert" className="text-sm text-destructive">{notice}</p>}
+      {update.error && <p role="alert" className="text-sm text-destructive">{update.error.message}</p>}
+    </form>
+  );
+}
+
 function CoverEditor({ book }: { book: LibraryBookCard }) {
   const queryClient = useQueryClient();
   const [url, setUrl] = useState("");
@@ -418,11 +472,11 @@ export function BookDetailPage() {
           </BookCoverWithStatus>
         </div>
         <div className="min-w-0 space-y-5">
-          <header className="space-y-2">
-            <h1 className="font-serif text-4xl leading-tight">{book.title}</h1>
+          <div className="space-y-2">
+            <TitleEditor book={book} />
             {libraryAuthor && <p className="text-xl">by {libraryAuthor}</p>}
             {details?.year && <p className="text-sm text-muted-foreground">First published in {details.year}</p>}
-          </header>
+          </div>
           {details?.description && <Description text={details.description} />}
         </div>
       </div>
