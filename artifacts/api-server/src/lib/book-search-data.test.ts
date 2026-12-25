@@ -63,6 +63,7 @@ test("Libris records become catalog books and stay ahead of Open Library duplica
   assert.equal(parsed.books[0].workId, "libris-22160879");
   assert.deepEqual(parsed.books[0].authors, ["Aldous Huxley"]);
   assert.equal(parsed.books[0].isbn, "9780060850524");
+  assert.equal(parsed.books[0].coverUrl, null);
   assert.equal(parsed.books[0].url, "https://libris.kb.se/bib/22160879");
   const open = { workId: "OL9W", title: "Brave new world", authors: ["Aldous Huxley"], year: 1932, coverUrl: null, source: "open-library" as const };
   const merged = mergeCatalogResults(parsed, { books: [open, { ...open, workId: "OL8W", title: "Only there", authors: ["Other"] }], total: 40 });

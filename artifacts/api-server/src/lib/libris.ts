@@ -4,6 +4,7 @@ import { logger } from "./logger";
 import type { LibraryBook } from "./books-import";
 import { canonicalIsbn } from "./open-library-data";
 import { chooseLibrisHit, LibrisDataError, librisSignature, parseLibrisHits, parseLibrisRecord, type LibrisMetadata } from "./libris-data";
+import { startCoverFill } from "./book-cover-fill";
 
 type CacheRow = { book_id: string; signature: string; status: string; metadata: LibrisMetadata | null; checked_at: Date };
 let initialized: Promise<void> | undefined;
@@ -86,6 +87,7 @@ export function refreshLibrisBook(book: LibraryBook): Promise<LibrisMetadata | n
       ON CONFLICT (book_id) DO UPDATE SET signature = EXCLUDED.signature, status = EXCLUDED.status,
       metadata = EXCLUDED.metadata, checked_at = now()`,
     [book.id, librisSignature(book), metadata ? "matched" : "missing", metadata ? JSON.stringify(metadata) : null]);
+    startCoverFill();
     return metadata;
   })().finally(() => { refreshing.delete(book.id); });
   refreshing.set(book.id, task);
@@ -135,6 +137,6 @@ export function startLibrisSync(): boolean {
   void synchronize().catch(() => {
     lastError = "Libris data could not be saved. Try again.";
     logger.warn("Libris supplementation failed");
-  }).finally(() => { running = false; });
+  }).finally(() => { running = false; startCoverFill(); });
   return true;
 }

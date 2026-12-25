@@ -10,6 +10,8 @@ import { librisCoverage, librisMetadata, refreshLibrisBook, startLibrisSync } fr
 import { supplementMetadata, type LibrisMetadata } from "../lib/libris-data";
 import { publisherCoverUrls } from "../lib/book-cover-sources";
 import { discoverPublisherCover } from "../lib/publisher-cover";
+import { cachedCoverUrl, coverCacheRows, readCachedCover, type CoverCacheRow } from "../lib/book-cover-fill";
+import { isClientCoverUrl } from "../lib/book-cover-match";
 
 const router: IRouter = Router();
 
@@ -18,20 +20,28 @@ function yearFrom(value: string | undefined): number | null {
   return match ? Number(match[0]) : null;
 }
 
-function publicBook(book: LibraryBook, metadata: Map<string, OpenLibraryMetadata>, libris: Map<string, LibrisMetadata>) {
+function publicBook(
+  book: LibraryBook,
+  metadata: Map<string, OpenLibraryMetadata>,
+  libris: Map<string, LibrisMetadata>,
+  covers: Map<string, CoverCacheRow>,
+) {
   const enrichment = supplementMetadata(chooseOpenLibraryMetadata(book, metadata) ?? catalogMetadata(book), libris.get(book.id));
+  const cached = cachedCoverUrl(book.id, covers.get(book.id));
   const openLibrary = enrichment ? {
     ...enrichment,
+    coverUrl: cached || (isClientCoverUrl(enrichment.coverUrl) ? enrichment.coverUrl : null),
     year: "year" in enrichment && typeof enrichment.year === "number" ? enrichment.year : yearFrom(enrichment.publishDate),
     description: "description" in enrichment && typeof enrichment.description === "string" ? enrichment.description : "",
-  } : null;
+  } : cached ? { authors: [], publishers: [], publishDate: "", pages: null, url: "", coverUrl: cached, description: "" } : null;
   return {
     id: book.id, title: book.title, author: book.author, status: book.status,
     coverUrls: [...new Set([
+      cached,
       ...publisherCoverUrls(book, enrichment?.publishers ?? []),
       ...(enrichment && "coverUrls" in enrichment && Array.isArray(enrichment.coverUrls) ? enrichment.coverUrls : []),
       enrichment?.coverUrl,
-    ].filter((url): url is string => typeof url === "string" && Boolean(url)))],
+    ].filter((url): url is string => typeof url === "string" && isClientCoverUrl(url)))],
     isbns: book.isbns, tags: book.tags, owned: book.owned === true, ownedFormats: savedOwnedFormats(book), formats: savedFormats(book), series: savedSeries(book),
     sources: [book.goodreads.length ? "Goodreads" : null, book.storytel.length ? "Storytel" : null, book.openLibraryWork ? "Open Library" : null, libris.has(book.id) ? "Libris" : null].filter(Boolean),
     openLibrary,
@@ -67,8 +77,10 @@ router.get("/books", async (_req, res) => {
     });
     // Source records can contain private notes and account IDs. Send only card data.
     res.set("Cache-Control", "private, no-store");
-    const [metadata, libris] = await Promise.all([openLibraryMetadata(), librisMetadata()]);
-    res.json(books.map((book) => publicBook(book, metadata, libris)));
+    const [metadata, libris, covers] = await Promise.all([
+      openLibraryMetadata(), librisMetadata(), coverCacheRows().catch(() => new Map<string, CoverCacheRow>()),
+    ]);
+    res.json(books.map((book) => publicBook(book, metadata, libris, covers)));
   } catch {
     res.status(500).json({ error: "The book library could not be loaded." });
   }
@@ -134,9 +146,11 @@ router.patch("/books/:bookId", async (req, res) => {
       }
       return updated;
     });
-    const [metadata, libris] = await Promise.all([openLibraryMetadata(), librisMetadata()]);
+    const [metadata, libris, covers] = await Promise.all([
+      openLibraryMetadata(), librisMetadata(), coverCacheRows().catch(() => new Map<string, CoverCacheRow>()),
+    ]);
     res.set("Cache-Control", "private, no-store");
-    res.json({ books: changed.map((book) => publicBook(book, metadata, libris)) });
+    res.json({ books: changed.map((book) => publicBook(book, metadata, libris, covers)) });
   } catch (error) {
     if (error instanceof BookEditError) res.status(400).json({ error: error.message });
     else res.status(500).json({ error: "The book could not be saved. Please try again." });
@@ -186,6 +200,18 @@ router.get("/books/open-library", async (_req, res) => {
 router.post("/books/open-library", (_req, res) => {
   const started = startOpenLibrarySync();
   res.status(202).json({ started });
+});
+
+router.get("/books/:bookId/cover", async (req, res) => {
+  try {
+    const cover = await readCachedCover(String(req.params.bookId ?? ""));
+    if (!cover) { res.status(404).json({ error: "No cached cover is available for this book." }); return; }
+    res.set("Cache-Control", "private, max-age=86400");
+    res.set("Content-Type", cover.contentType);
+    res.send(cover.image);
+  } catch {
+    res.status(500).json({ error: "The book cover could not be loaded." });
+  }
 });
 
 router.get("/books/:bookId/publisher-cover", async (req, res) => {
