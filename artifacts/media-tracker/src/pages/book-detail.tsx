@@ -396,23 +396,6 @@ export function BookDetailPage() {
     queryFn: async () => readBookResponse<LibraryBookCard[]>(await fetch("/api/books", { credentials: "include" })),
   });
   const book = library.data?.find((item) => item.id === bookId);
-  const queryClient = useQueryClient();
-  const requested = useRef<string | null>(null);
-  const refresh = useMutation({
-    mutationFn: async (id: string) => readBookResponse<{ matched: boolean; hasCover: boolean }>(await fetch(`/api/books/${encodeURIComponent(id)}/libris`, {
-      method: "POST", credentials: "include", headers: { "x-media-hub-request": "1" },
-    })),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: bookLibraryKey });
-      await queryClient.invalidateQueries({ queryKey: ["books-libris"] });
-    },
-  });
-  useEffect(() => {
-    if (book && !book.sources.includes("Libris") && requested.current !== book.id) {
-      requested.current = book.id;
-      refresh.mutate(book.id);
-    }
-  }, [book?.id, book?.sources.includes("Libris")]);
 
   if (library.isPending) {
     return <p role="status" className="text-sm text-muted-foreground">Loading book…</p>;
@@ -446,18 +429,6 @@ export function BookDetailPage() {
 
   return (
     <article className="space-y-10">
-      <section className="space-y-2 rounded-xl border bg-card p-4 text-sm" aria-label="Libris metadata">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="font-medium">Libris</span>
-          <Button size="sm" variant="outline" disabled={refresh.isPending} onClick={() => refresh.mutate(book.id)}>
-            {refresh.isPending ? "Hämtar från Libris..." : "Hämta uppgifter från Libris"}
-          </Button>
-        </div>
-        <p role="status">{refresh.isPending ? "Söker efter den här boken och hämtar dess uppgifter och omslag." :
-          refresh.data ? (refresh.data.matched ? "Libris-träff hittad. Bokuppgifterna har uppdaterats." : "Ingen säker matchning hittades i Libris. Befintliga uppgifter behålls.") :
-          book.sources.includes("Libris") ? "Den här boken har kompletterats från Libris." : "Den här boken saknar komplettering från Libris."}</p>
-        {refresh.error && <p role="alert" className="text-destructive">{refresh.error.message}</p>}
-      </section>
       <nav className="text-sm text-muted-foreground">
         <Link href="/books" className="hover:text-foreground" onClick={() => setLocation("/books")}>Books</Link>
         <span aria-hidden="true"> / </span>
