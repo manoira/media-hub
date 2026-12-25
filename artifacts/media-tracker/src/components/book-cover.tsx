@@ -98,6 +98,11 @@ export function bookAuthor(book: LibraryBookCard) {
   return book.author || book.openLibrary?.authors.join(", ") || "";
 }
 
+export function bookHasCover(book: LibraryBookCard) {
+  if (book.coverUrls?.length || book.openLibrary?.coverUrl) return true;
+  return book.isbns.some((isbn) => localCoverIsbns.has(isbn));
+}
+
 export function useRemoveBook() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -233,6 +238,7 @@ export function BookCover({ book, compact = false }: { book: LibraryBookCard; co
     observer.observe(element.current);
     return () => observer.disconnect();
   }, []);
+  useEffect(() => { setFailedSources([]); }, [book.id, book.coverUrls?.[0], book.openLibrary?.coverUrl]);
   const coverIsbn = book.isbns.find((isbn) => localCoverIsbns.has(isbn));
   const localSrc = coverIsbn ? `${import.meta.env.BASE_URL}books/covers/${coverIsbn}.jpg` : undefined;
   const remoteSources = book.coverUrls?.length ? book.coverUrls : book.openLibrary?.coverUrls ?? [book.openLibrary?.coverUrl];

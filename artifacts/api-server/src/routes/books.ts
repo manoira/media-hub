@@ -11,6 +11,7 @@ import { supplementMetadata, type LibrisMetadata } from "../lib/libris-data";
 import { publisherCoverUrls } from "../lib/book-cover-sources";
 import { discoverPublisherCover } from "../lib/publisher-cover";
 import { cachedCoverUrl, coverCacheRows, readCachedCover, type CoverCacheRow } from "../lib/book-cover-fill";
+import { bookExists, CoverSetError, fetchCoverFromUrl, saveUserCover, validateCoverBytes } from "../lib/book-cover-set";
 import { isClientCoverUrl } from "../lib/book-cover-match";
 
 const router: IRouter = Router();
@@ -233,6 +234,38 @@ router.get("/books/:bookId/cover", async (req, res) => {
     res.send(cover.image);
   } catch {
     res.status(500).json({ error: "The book cover could not be loaded." });
+  }
+});
+
+router.post("/books/:bookId/cover", async (req, res) => {
+  const bookId = String(req.params.bookId ?? "");
+  if (!bookId || bookId.length > 200) {
+    res.status(400).json({ error: "Choose a book to update." });
+    return;
+  }
+  try {
+    if (!(await bookExists(bookId))) {
+      res.status(404).json({ error: "This book is not in your library." });
+      return;
+    }
+    let saved: { contentType: string; image: Buffer };
+    let source: "user-url" | "user-upload";
+    if (Buffer.isBuffer(req.body)) {
+      saved = validateCoverBytes(req.body, req.get("content-type"));
+      source = "user-upload";
+    } else if (req.body && typeof req.body === "object" && typeof (req.body as { url?: unknown }).url === "string") {
+      saved = await fetchCoverFromUrl((req.body as { url: string }).url);
+      source = "user-url";
+    } else {
+      res.status(400).json({ error: "Paste an image URL or upload a JPEG, PNG, WebP, or GIF image." });
+      return;
+    }
+    const coverUrl = await saveUserCover(bookId, source, saved.contentType, saved.image);
+    res.set("Cache-Control", "private, no-store");
+    res.json({ coverUrl });
+  } catch (error) {
+    if (error instanceof CoverSetError) res.status(error.status).json({ error: error.message });
+    else res.status(500).json({ error: "The book cover could not be saved. Please try again." });
   }
 });
 
