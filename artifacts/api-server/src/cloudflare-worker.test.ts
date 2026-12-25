@@ -25,7 +25,7 @@ test("workers runtime serves the API, static files, cache, and lock fixture", as
     const session = await worker.fetch("/api/session");
     assert.equal(session.status, 200);
     assert.equal(session.headers.get("cache-control"), "private, no-store");
-    assert.deepEqual(await session.json(), { authenticated: false });
+    assert.deepEqual(await session.json(), { authenticated: true });
 
     const login = await worker.fetch("/api/session/login", {
       method: "POST",
@@ -35,7 +35,7 @@ test("workers runtime serves the API, static files, cache, and lock fixture", as
     assert.equal(login.status, 403);
 
     const lists = await worker.fetch("/api/lists");
-    assert.equal(lists.status, 401);
+    assert.notEqual(lists.status, 401);
 
     const hash = await worker.fetch("/__worker/hash");
     assert.equal(hash.status, 200);

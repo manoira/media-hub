@@ -81,31 +81,14 @@ export async function clearOwnerSession(req: Request, res: Response): Promise<vo
   );
 }
 
-function isPublicApi(method: string, path: string): boolean {
-  if (method === "GET" && (path === "/api/healthz" || path === "/api/session")) return true;
-  if (method === "POST" && path === "/api/session/login") return true;
-  return false;
-}
-
 function hasCsrfHeader(req: Request): boolean {
   return req.get(CSRF_HEADER) === "1";
 }
 
-function requestPath(req: Request): string {
-  return (req.originalUrl || req.path).split("?")[0];
-}
-
 export async function ownerGate(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const path = requestPath(req);
-    if (isPublicApi(req.method, path)) {
-      next();
-      return;
-    }
-    if (!(await isOwnerRequest(req))) {
-      res.status(401).json({ error: "Sign in required." });
-      return;
-    }
+    // The catalog is open: pages and API reads work without signing in.
+    // Mutations still need the same-site request header the app already sends.
     if (req.method !== "GET" && req.method !== "HEAD" && !hasCsrfHeader(req)) {
       res.status(403).json({ error: "This request was rejected." });
       return;

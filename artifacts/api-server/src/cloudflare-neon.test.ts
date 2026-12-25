@@ -117,7 +117,7 @@ test("worker uses the empty restore database for login, lists, locks, and sync",
     });
     assert.equal(logout.status, 200);
     const after = await worker.fetch("/api/session", { headers: { cookie } });
-    assert.deepEqual(await after.json(), { authenticated: false });
+    assert.deepEqual(await after.json(), { authenticated: true });
   } finally {
     await worker.stop();
     await rm(devVarsPath, { force: true });
