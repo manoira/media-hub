@@ -1,10 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "wouter";
-import { BookCover, BookCoverWithStatus, bookAuthor, bookLibraryKey, ownedFormatLabels, readBookResponse, useUpdateBook, type BookSeries, type LibraryBookCard, type OwnedFormat, type ReadingFormat } from "@/components/book-cover";
+import { BookCover, BookCoverWithStatus, bookAuthor, bookHasCover, bookLibraryKey, ownedFormatLabels, readBookResponse, useUpdateBook, type BookSeries, type LibraryBookCard, type OwnedFormat, type ReadingFormat } from "@/components/book-cover";
 import { BookCatalogResults } from "@/components/book-search";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+
+const MAX_COVER_BYTES = 2_000_000;
+const COVER_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+
+async function readCoverSave(response: Response): Promise<{ coverUrl: string }> {
+  if (response.status === 413) throw new Error("Choose an image smaller than 2 MB.");
+  return readBookResponse<{ coverUrl: string }>(response);
+}
 
 const formats: { value: ReadingFormat; label: string }[] = [
   { value: "physical", label: "Fysiskt" },
@@ -118,6 +126,74 @@ function TagEditor({ book, library = [] }: { book: LibraryBookCard; library?: Li
       </div>}
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       {update.error && <p role="alert" className="text-sm text-destructive">{update.error.message}</p>}
+    </section>
+  );
+}
+
+function CoverEditor({ book }: { book: LibraryBookCard }) {
+  const queryClient = useQueryClient();
+  const [url, setUrl] = useState("");
+  const [file, setFile] = useState<File>();
+  const fileInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    setUrl("");
+    setFile(undefined);
+    if (fileInput.current) fileInput.current.value = "";
+  }, [book.id]);
+  const save = useMutation({
+    mutationFn: async (payload: { url: string } | { file: File }) => {
+      if ("file" in payload) {
+        if (payload.file.size > MAX_COVER_BYTES) throw new Error("Choose an image smaller than 2 MB.");
+        if (payload.file.type && !COVER_TYPES.includes(payload.file.type)) throw new Error("Choose a JPEG, PNG, WebP, or GIF image.");
+        return readCoverSave(await fetch(`/api/books/${encodeURIComponent(book.id)}/cover`, {
+          method: "POST", credentials: "include",
+          headers: { "Content-Type": payload.file.type || "application/octet-stream", "x-media-hub-request": "1" },
+          body: payload.file,
+        }));
+      }
+      return readCoverSave(await fetch(`/api/books/${encodeURIComponent(book.id)}/cover`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json", "x-media-hub-request": "1" },
+        body: JSON.stringify({ url: payload.url }),
+      }));
+    },
+    onSuccess: async () => {
+      setUrl("");
+      setFile(undefined);
+      if (fileInput.current) fileInput.current.value = "";
+      await queryClient.invalidateQueries({ queryKey: bookLibraryKey });
+    },
+  });
+  const hasCover = bookHasCover(book);
+
+  return (
+    <section className="max-w-xl space-y-3 rounded-xl border bg-card p-4" aria-label="Book cover">
+      <h2 className="text-sm font-medium">{hasCover ? "Replace cover" : "Add cover"}</h2>
+      <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(event) => {
+        event.preventDefault();
+        const trimmed = url.trim();
+        if (!trimmed) return;
+        save.mutate({ url: trimmed });
+      }}>
+        <Input aria-label="Cover image URL" value={url} placeholder="https:// image URL" onChange={(event) => setUrl(event.target.value)} />
+        <Button type="submit" size="sm" variant="outline" disabled={save.isPending || !url.trim()}>
+          {save.isPending ? "Saving cover…" : "Use image URL"}
+        </Button>
+      </form>
+      <form className="flex flex-col gap-2 sm:flex-row sm:items-center" onSubmit={(event) => {
+        event.preventDefault();
+        if (!file) return;
+        save.mutate({ file });
+      }}>
+        <input ref={fileInput} aria-label="Cover image file" type="file" accept="image/jpeg,image/png,image/webp,image/gif"
+          className="block w-full text-sm file:mr-2 file:rounded-md file:border file:bg-transparent file:px-2 file:py-1"
+          onChange={(event) => setFile(event.target.files?.[0])} />
+        <Button type="submit" size="sm" variant="outline" disabled={save.isPending || !file}>
+          {save.isPending ? "Saving cover…" : "Upload cover"}
+        </Button>
+      </form>
+      <p className="text-xs text-muted-foreground">JPEG, PNG, WebP, or GIF up to 2 MB.</p>
+      {save.error && <p role="alert" className="text-xs text-destructive">{save.error.message}</p>}
     </section>
   );
 }
@@ -350,6 +426,7 @@ export function BookDetailPage() {
           {details?.description && <Description text={details.description} />}
         </div>
       </div>
+      <CoverEditor book={book} />
       <section id="details" className="scroll-mt-24 space-y-2">
         <h2 className="font-serif text-2xl">Book details</h2>
         <dl>

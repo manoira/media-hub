@@ -47,6 +47,19 @@ app.use(cors({
   credentials: true,
 }));
 app.use("/api/books/import", express.json({ limit: "5mb" }));
+app.use("/api/books/:bookId/cover", (req, res, next) => {
+  if (req.method !== "POST") { next(); return; }
+  const type = String(req.headers["content-type"] ?? "");
+  if (type.includes("application/json")) { next(); return; }
+  express.raw({
+    type: ["image/jpeg", "image/png", "image/webp", "image/gif", "application/octet-stream"],
+    limit: "2mb",
+  })(req, res, (error) => {
+    if (!error) { next(); return; }
+    const tooLarge = typeof error === "object" && error && "type" in error && (error as { type?: string }).type === "entity.too.large";
+    res.status(tooLarge ? 413 : 400).json({ error: tooLarge ? "Choose an image smaller than 2 MB." : "The cover image could not be read." });
+  });
+});
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

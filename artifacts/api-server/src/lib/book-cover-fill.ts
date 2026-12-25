@@ -66,7 +66,9 @@ export async function coverCacheRows(): Promise<Map<string, CoverCacheRow>> {
 }
 
 export function cachedCoverUrl(bookId: string, row: CoverCacheRow | undefined): string | null {
-  return row?.status === "matched" && row.has_image ? `/api/books/${encodeURIComponent(bookId)}/cover` : null;
+  if (!(row?.status === "matched" && row.has_image)) return null;
+  const version = row.checked_at ? new Date(row.checked_at).getTime() : 0;
+  return `/api/books/${encodeURIComponent(bookId)}/cover?v=${version}`;
 }
 
 function needsLookup(row: CoverCacheRow | undefined): boolean {
@@ -90,7 +92,9 @@ function existingRemoteCover(book: LibraryBook, metadata: Map<string, OpenLibrar
 }
 
 function alreadyHasCover(book: LibraryBook, metadata: Map<string, OpenLibraryMetadata>, cache: Map<string, CoverCacheRow>): boolean {
-  if (existingRemoteCover(book, metadata) || cachedCoverUrl(book.id, cache.get(book.id))) return true;
+  const cached = cache.get(book.id);
+  if (cached?.source === "user-url" || cached?.source === "user-upload") return true;
+  if (existingRemoteCover(book, metadata) || cachedCoverUrl(book.id, cached)) return true;
   return libraryIsbns(book).some((isbn) => LOCAL_COVER_ISBNS.has(isbn));
 }
 
