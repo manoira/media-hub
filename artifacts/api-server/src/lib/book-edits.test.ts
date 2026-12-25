@@ -7,6 +7,14 @@ function book(id: string, title: string): LibraryBook {
   return { id, title, author: "Author", status: "want-to-read", isbns: [], tags: ["Mystery"], goodreads: [], storytel: [] };
 }
 
+test("a book title can be renamed and empty titles are rejected", () => {
+  const [updated] = applyBookEdits([book("a", "One")], "a", { title: "  New   Title  " });
+  assert.equal(updated.title, "New Title");
+  assert.throws(() => applyBookEdits([book("a", "One")], "a", { title: "" }), BookEditError);
+  assert.throws(() => applyBookEdits([book("a", "One")], "a", { title: "   " }), /Enter a title/);
+  assert.throws(() => applyBookEdits([book("a", "One")], "a", { title: "x".repeat(301) }), /300 characters/);
+});
+
 test("several owned formats can be saved and mark the book as owned", () => {
   const [updated] = applyBookEdits([book("a", "One")], "a", { ownedFormats: ["pocket", "hardcover", "pocket"] });
   assert.equal(updated.owned, true);
