@@ -6,6 +6,20 @@ export type ReadingFormat = "physical" | "digital" | "audio";
 export type OwnedFormat = "hardcover" | "trade" | "pocket";
 export type BookSeries = { id: string; name: string };
 export type SourceRow = Record<string, string>;
+export type BookDetails = {
+  subtitle?: string;
+  editionTitle?: string;
+  authors?: string[];
+  publishers?: string[];
+  publishDate?: string;
+  year?: number | null;
+  pages?: number | null;
+  description?: string;
+  subjects?: string[];
+  sources?: string[];
+  url?: string;
+  librisUrl?: string;
+};
 export type LibraryBook = {
   id: string;
   title: string;
@@ -17,6 +31,7 @@ export type LibraryBook = {
   ownedFormats?: OwnedFormat[];
   formats?: ReadingFormat[];
   series?: BookSeries | BookSeries[];
+  details?: BookDetails;
   goodreads: SourceRow[];
   storytel: SourceRow[];
   openLibraryWork?: import("./book-search-data").CatalogBook;

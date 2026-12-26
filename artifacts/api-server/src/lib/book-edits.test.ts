@@ -15,6 +15,39 @@ test("a book title can be renamed and empty titles are rejected", () => {
   assert.throws(() => applyBookEdits([book("a", "One")], "a", { title: "x".repeat(301) }), /300 characters/);
 });
 
+test("book details can fill empty description, year, and bibliographic fields", () => {
+  const [updated] = applyBookEdits([book("a", "One")], "a", {
+    author: "  New   Author  ",
+    isbns: ["9780451526342", "0451526341"],
+    details: {
+      description: "A saved description.",
+      year: 1945,
+      subtitle: "A Fairy Story",
+      editionTitle: "Animal Farm",
+      authors: ["George Orwell"],
+      publishers: ["Secker and Warburg"],
+      publishDate: "1945",
+      pages: 112,
+      subjects: ["Fiction"],
+      sources: ["Goodreads"],
+      url: "https://openlibrary.org/works/OL1168007W",
+      librisUrl: "https://libris.kb.se/bib/20007988",
+    },
+  });
+  assert.equal(updated.author, "New Author");
+  assert.deepEqual(updated.isbns, ["9780451526342", "0451526341"]);
+  assert.equal(updated.details?.description, "A saved description.");
+  assert.equal(updated.details?.year, 1945);
+  assert.equal(updated.details?.pages, 112);
+  assert.deepEqual(updated.details?.publishers, ["Secker and Warburg"]);
+  const [cleared] = applyBookEdits([updated], "a", { details: { description: "", year: null, pages: null } });
+  assert.equal(cleared.details?.description, "");
+  assert.equal(cleared.details?.year, null);
+  assert.equal(cleared.details?.subtitle, "A Fairy Story");
+  assert.throws(() => applyBookEdits([book("a", "One")], "a", { isbns: ["not-an-isbn"] }), /valid ISBN/);
+  assert.throws(() => applyBookEdits([book("a", "One")], "a", { details: { year: 3000 } }), /first published year/);
+});
+
 test("several owned formats can be saved and mark the book as owned", () => {
   const [updated] = applyBookEdits([book("a", "One")], "a", { ownedFormats: ["pocket", "hardcover", "pocket"] });
   assert.equal(updated.owned, true);

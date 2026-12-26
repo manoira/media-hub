@@ -27,6 +27,21 @@ export type BookDetails = {
   isbn?: string;
 };
 
+export type BookDetailsPatch = {
+  subtitle?: string;
+  editionTitle?: string;
+  authors?: string[];
+  publishers?: string[];
+  publishDate?: string;
+  year?: number | string | null;
+  pages?: number | string | null;
+  description?: string;
+  subjects?: string[];
+  sources?: string[];
+  url?: string;
+  librisUrl?: string;
+};
+
 export type LibraryBookCard = {
   id: string;
   coverUrls?: string[];
@@ -45,6 +60,9 @@ export type LibraryBookCard = {
 
 export type BookPatch = {
   title?: string;
+  author?: string;
+  isbns?: string[];
+  details?: BookDetailsPatch;
   status?: ReadingStatus;
   tags?: string[];
   owned?: boolean;

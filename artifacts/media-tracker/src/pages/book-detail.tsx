@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "wouter";
-import { BookCover, BookCoverWithStatus, bookAuthor, bookHasCover, bookLibraryKey, ownedFormatLabels, readBookResponse, useUpdateBook, type BookSeries, type LibraryBookCard, type OwnedFormat, type ReadingFormat } from "@/components/book-cover";
+import { BookCover, BookCoverWithStatus, bookAuthor, bookHasCover, bookLibraryKey, ownedFormatLabels, readBookResponse, useUpdateBook, type BookDetailsPatch, type BookSeries, type LibraryBookCard, type OwnedFormat, type ReadingFormat } from "@/components/book-cover";
 import { BookCatalogResults } from "@/components/book-search";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 const MAX_COVER_BYTES = 2_000_000;
 const COVER_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -28,8 +30,7 @@ function tagKey(value: string) {
   return value.trim().toLocaleLowerCase("sv");
 }
 
-function TagEditor({ book, library = [] }: { book: LibraryBookCard; library?: LibraryBookCard[] }) {
-  const update = useUpdateBook();
+function TagEditor({ tags, library = [], onChange }: { tags: string[]; library?: LibraryBookCard[]; onChange: (tags: string[]) => void }) {
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [rename, setRename] = useState("");
@@ -37,13 +38,13 @@ function TagEditor({ book, library = [] }: { book: LibraryBookCard; library?: Li
   const editClosed = useRef(false);
   const existing = [...new Map(library.flatMap((item) => item.tags).map((tag) => [tagKey(tag), tag.trim()] as const)).values()]
     .sort((a, b) => a.localeCompare(b, "sv"));
-  const onThisBook = new Set(book.tags.map(tagKey));
+  const onThisBook = new Set(tags.map(tagKey));
   const term = tagKey(draft);
   const visible = term ? existing.filter((tag) => tagKey(tag).startsWith(term)) : [];
 
-  function save(tags: string[]) {
+  function save(next: string[]) {
     setEditing(null);
-    update.mutate({ id: book.id, patch: { tags } });
+    onChange(next);
   }
 
   function addTag(raw: string) {
@@ -57,7 +58,7 @@ function TagEditor({ book, library = [] }: { book: LibraryBookCard; library?: Li
     }
     setNotice("");
     setDraft("");
-    save([...book.tags, canonical]);
+    save([...tags, canonical]);
   }
 
   function startEdit(tag: string) {
@@ -73,7 +74,7 @@ function TagEditor({ book, library = [] }: { book: LibraryBookCard; library?: Li
     const trimmed = rename.trim().replace(/\s+/g, " ");
     if (!trimmed) {
       setNotice("");
-      save(book.tags.filter((item) => item !== tag));
+      save(tags.filter((item) => item !== tag));
       return;
     }
     if (tagKey(trimmed) === tagKey(tag)) {
@@ -81,41 +82,43 @@ function TagEditor({ book, library = [] }: { book: LibraryBookCard; library?: Li
       return;
     }
     const canonical = existing.find((item) => tagKey(item) === tagKey(trimmed)) ?? trimmed;
-    if (book.tags.some((item) => item !== tag && tagKey(item) === tagKey(canonical))) {
+    if (tags.some((item) => item !== tag && tagKey(item) === tagKey(canonical))) {
       setNotice(`${canonical} is already on this book.`);
       setEditing(null);
       return;
     }
     setNotice("");
-    save(book.tags.map((item) => item === tag ? canonical : item));
+    save(tags.map((item) => item === tag ? canonical : item));
   }
 
   return (
     <section className="space-y-3">
       <h2 className="text-sm font-medium">Tags</h2>
       <ul className="flex flex-wrap gap-2">
-        {book.tags.map((tag) => <li key={tag}>
+        {tags.map((tag) => <li key={tag}>
           {editing === tag ? <input autoFocus className="w-28 rounded border bg-transparent px-1.5 py-0.5 text-xs outline-none" value={rename} aria-label={`Edit ${tag}`}
             onChange={(event) => setRename(event.target.value)}
             onBlur={() => commitRename(tag)}
             onKeyDown={(event) => {
               if (event.key === "Enter") { event.preventDefault(); commitRename(tag); }
               if (event.key === "Escape") { editClosed.current = true; setEditing(null); }
-            }} /> : <button type="button" className="rounded border px-1.5 py-0.5 text-xs hover:bg-muted" disabled={update.isPending} onClick={() => startEdit(tag)}>{tag}</button>}
+            }} /> : <button type="button" className="rounded border px-1.5 py-0.5 text-xs hover:bg-muted" onClick={() => startEdit(tag)}>{tag}</button>}
         </li>)}
       </ul>
       {editing && <p className="text-xs text-muted-foreground">Clear the field to remove the tag.</p>}
-      <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); addTag(draft); }}>
-        <Input aria-label="New tag" value={draft} onChange={(event) => { setDraft(event.target.value); setNotice(""); }} placeholder="Add a tag" />
-        <Button type="submit" variant="outline" disabled={update.isPending}>Add</Button>
-      </form>
+      <div className="flex gap-2">
+        <Input aria-label="New tag" value={draft} onChange={(event) => { setDraft(event.target.value); setNotice(""); }}
+          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addTag(draft); } }}
+          placeholder="Add a tag" />
+        <Button type="button" variant="outline" onClick={() => addTag(draft)}>Add</Button>
+      </div>
       {visible.length > 0 && <div className="space-y-2">
         <p className="text-xs text-muted-foreground">Existing tags</p>
         <ul aria-label="Existing tags" className="flex max-h-32 flex-wrap gap-1 overflow-auto">
           {visible.map((tag) => {
-            const added = book.tags.find((item) => tagKey(item) === tagKey(tag));
+            const added = tags.find((item) => tagKey(item) === tagKey(tag));
             return <li key={tagKey(tag)}>
-              <button type="button" disabled={update.isPending} aria-label={added ? `Edit ${added}` : `Add ${tag}`}
+              <button type="button" aria-label={added ? `Edit ${added}` : `Add ${tag}`}
                 onClick={() => added ? startEdit(added) : addTag(tag)}
                 className={`rounded border px-1.5 py-0.5 text-xs hover:bg-muted ${added ? "bg-muted" : ""}`}>
                 {tag}
@@ -125,130 +128,304 @@ function TagEditor({ book, library = [] }: { book: LibraryBookCard; library?: Li
         </ul>
       </div>}
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-      {update.error && <p role="alert" className="text-sm text-destructive">{update.error.message}</p>}
     </section>
   );
 }
 
-function TitleEditor({ book }: { book: LibraryBookCard }) {
-  const update = useUpdateBook();
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(book.title);
-  const [notice, setNotice] = useState("");
-  useEffect(() => {
-    setEditing(false);
-    setDraft(book.title);
-    setNotice("");
-  }, [book.id]);
-  useEffect(() => {
-    if (!editing) setDraft(book.title);
-  }, [book.title, editing]);
+function splitList(value: string) {
+  return value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+}
 
-  function save() {
-    const title = draft.trim().replace(/\s+/g, " ");
+function splitIsbns(value: string) {
+  return value.split(/\r?\n|,/).map((item) => item.trim()).filter(Boolean);
+}
+
+function joinedLines(values: string[] | undefined) {
+  return values?.filter(Boolean).join("\n") ?? "";
+}
+
+function bookSeries(book: { series?: BookSeries | BookSeries[] | null }) {
+  const value = book.series;
+  const list = Array.isArray(value) ? value : value ? [value] : [];
+  return list.filter((item) => item.id && item.name).sort((a, b) => a.name.localeCompare(b.name, "sv"));
+}
+
+type EditDraft = {
+  title: string;
+  author: string;
+  description: string;
+  year: string;
+  subtitle: string;
+  editionTitle: string;
+  authors: string;
+  publishers: string;
+  publishDate: string;
+  pages: string;
+  isbns: string;
+  subjects: string;
+  sources: string;
+  url: string;
+  librisUrl: string;
+  coverUrl: string;
+  owned: boolean;
+  ownedFormats: OwnedFormat[];
+  formats: ReadingFormat[];
+  tags: string[];
+};
+
+type SeriesDraft = {
+  key: string;
+  id?: string;
+  name: string;
+  memberIds: string[];
+  removed?: boolean;
+};
+
+function seriesDraftsFromBook(book: LibraryBookCard, library: LibraryBookCard[]): SeriesDraft[] {
+  return bookSeries(book).map((entry) => ({
+    key: entry.id,
+    id: entry.id,
+    name: entry.name,
+    memberIds: library.filter((item) => bookSeries(item).some((series) => series.id === entry.id)).map((item) => item.id),
+  }));
+}
+
+function draftFromBook(book: LibraryBookCard): EditDraft {
+  const details = book.openLibrary;
+  return {
+    title: book.title,
+    author: book.author,
+    description: details?.description ?? "",
+    year: details?.year ? String(details.year) : "",
+    subtitle: details?.subtitle ?? "",
+    editionTitle: details?.title ?? "",
+    authors: joinedLines(details?.authors),
+    publishers: joinedLines(details?.publishers),
+    publishDate: details?.publishDate ?? "",
+    pages: details?.pages ? String(details.pages) : "",
+    isbns: book.isbns.join("\n"),
+    subjects: joinedLines(details?.subjects),
+    sources: joinedLines(book.sources),
+    url: details?.url ?? "",
+    librisUrl: details?.librisUrl ?? "",
+    coverUrl: "",
+    owned: book.owned === true,
+    ownedFormats: [...(book.ownedFormats ?? [])],
+    formats: [...(book.formats ?? [])],
+    tags: [...book.tags],
+  };
+}
+
+function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBookCard; library: LibraryBookCard[]; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const queryClient = useQueryClient();
+  const update = useUpdateBook();
+  const [draft, setDraft] = useState(() => draftFromBook(book));
+  const [seriesDrafts, setSeriesDrafts] = useState(() => seriesDraftsFromBook(book, library));
+  const [file, setFile] = useState<File>();
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open && !wasOpen.current) {
+      setDraft(draftFromBook(book));
+      setSeriesDrafts(seriesDraftsFromBook(book, library));
+      setFile(undefined);
+      setNotice("");
+      if (fileInput.current) fileInput.current.value = "";
+    }
+    wasOpen.current = open;
+  }, [book, library, open]);
+
+  function setField<K extends keyof EditDraft>(key: K, value: EditDraft[K]) {
+    setDraft((current) => ({ ...current, [key]: value }));
+    setNotice("");
+  }
+
+  async function saveCover() {
+    if (file) {
+      if (file.size > MAX_COVER_BYTES) throw new Error("Choose an image smaller than 2 MB.");
+      if (file.type && !COVER_TYPES.includes(file.type)) throw new Error("Choose a JPEG, PNG, WebP, or GIF image.");
+      return readCoverSave(await fetch(`/api/books/${encodeURIComponent(book.id)}/cover`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": file.type || "application/octet-stream", "x-media-hub-request": "1" },
+        body: file,
+      }));
+    }
+    const trimmed = draft.coverUrl.trim();
+    if (!trimmed) return;
+    return readCoverSave(await fetch(`/api/books/${encodeURIComponent(book.id)}/cover`, {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json", "x-media-hub-request": "1" },
+      body: JSON.stringify({ url: trimmed }),
+    }));
+  }
+
+  async function saveSeries() {
+    const current = seriesDraftsFromBook(book, library);
+    for (const entry of seriesDrafts.filter((item) => item.removed && item.id)) {
+      await update.mutateAsync({ id: book.id, patch: { series: { id: entry.id! } } });
+    }
+    for (const entry of seriesDrafts.filter((item) => !item.removed)) {
+      const name = entry.name.trim();
+      if (!name) throw new Error("Enter a series name of 1–80 characters.");
+      const memberIds = [...new Set([book.id, ...entry.memberIds])];
+      const previous = current.find((item) => item.id && item.id === entry.id);
+      const sameMembers = previous && previous.memberIds.slice().sort().join("\n") === memberIds.slice().sort().join("\n");
+      if (previous && previous.name === name && sameMembers) continue;
+      await update.mutateAsync({
+        id: book.id,
+        patch: { series: entry.id ? { id: entry.id, name, memberIds } : { name, memberIds } },
+      });
+    }
+  }
+
+  async function save() {
+    const title = draft.title.trim().replace(/\s+/g, " ");
     if (!title) {
       setNotice("Enter a title.");
       return;
     }
+    const details: BookDetailsPatch = {
+      description: draft.description,
+      year: draft.year.trim() || null,
+      subtitle: draft.subtitle,
+      editionTitle: draft.editionTitle,
+      authors: splitList(draft.authors),
+      publishers: splitList(draft.publishers),
+      publishDate: draft.publishDate,
+      pages: draft.pages.trim() || null,
+      subjects: splitList(draft.subjects),
+      sources: splitList(draft.sources),
+      url: draft.url,
+      librisUrl: draft.librisUrl,
+    };
+    setSaving(true);
     setNotice("");
-    update.mutate({ id: book.id, patch: { title } }, { onSuccess: () => setEditing(false) });
-  }
-
-  if (!editing) {
-    return (
-      <header className="space-y-2">
-        <div className="flex flex-wrap items-start gap-3">
-          <h1 className="font-serif text-4xl leading-tight">{book.title}</h1>
-          <Button type="button" size="sm" variant="outline" onClick={() => { setDraft(book.title); setNotice(""); setEditing(true); }}>
-            Edit title
-          </Button>
-        </div>
-      </header>
-    );
-  }
-
-  return (
-    <form className="space-y-2" aria-label="Edit book title" onSubmit={(event) => { event.preventDefault(); save(); }}>
-      <label className="block space-y-1 text-sm font-medium">
-        <span>Title</span>
-        <Input aria-label="Book title" value={draft} autoFocus
-          onChange={(event) => { setDraft(event.target.value); setNotice(""); }} />
-      </label>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" disabled={update.isPending}>{update.isPending ? "Saving title…" : "Save title"}</Button>
-        <Button type="button" size="sm" variant="outline" disabled={update.isPending} onClick={() => { setEditing(false); setDraft(book.title); setNotice(""); }}>Cancel</Button>
-      </div>
-      {notice && <p role="alert" className="text-sm text-destructive">{notice}</p>}
-      {update.error && <p role="alert" className="text-sm text-destructive">{update.error.message}</p>}
-    </form>
-  );
-}
-
-function CoverEditor({ book }: { book: LibraryBookCard }) {
-  const queryClient = useQueryClient();
-  const [url, setUrl] = useState("");
-  const [file, setFile] = useState<File>();
-  const fileInput = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    setUrl("");
-    setFile(undefined);
-    if (fileInput.current) fileInput.current.value = "";
-  }, [book.id]);
-  const save = useMutation({
-    mutationFn: async (payload: { url: string } | { file: File }) => {
-      if ("file" in payload) {
-        if (payload.file.size > MAX_COVER_BYTES) throw new Error("Choose an image smaller than 2 MB.");
-        if (payload.file.type && !COVER_TYPES.includes(payload.file.type)) throw new Error("Choose a JPEG, PNG, WebP, or GIF image.");
-        return readCoverSave(await fetch(`/api/books/${encodeURIComponent(book.id)}/cover`, {
-          method: "POST", credentials: "include",
-          headers: { "Content-Type": payload.file.type || "application/octet-stream", "x-media-hub-request": "1" },
-          body: payload.file,
-        }));
-      }
-      return readCoverSave(await fetch(`/api/books/${encodeURIComponent(book.id)}/cover`, {
-        method: "POST", credentials: "include",
-        headers: { "Content-Type": "application/json", "x-media-hub-request": "1" },
-        body: JSON.stringify({ url: payload.url }),
-      }));
-    },
-    onSuccess: async () => {
-      setUrl("");
-      setFile(undefined);
-      if (fileInput.current) fileInput.current.value = "";
+    try {
+      await update.mutateAsync({
+        id: book.id,
+        patch: {
+          title,
+          author: draft.author,
+          isbns: splitIsbns(draft.isbns),
+          details,
+          owned: draft.owned,
+          ownedFormats: draft.owned ? draft.ownedFormats : [],
+          formats: draft.formats,
+          tags: draft.tags,
+        },
+      });
+      await saveSeries();
+      await saveCover();
       await queryClient.invalidateQueries({ queryKey: bookLibraryKey });
-    },
-  });
-  const hasCover = bookHasCover(book);
+      onOpenChange(false);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The book could not be saved.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const busy = saving || update.isPending;
+  const fields: { key: "title" | "author" | "description" | "year" | "subtitle" | "editionTitle" | "authors" | "publishers" | "publishDate" | "pages" | "isbns" | "subjects" | "sources" | "url" | "librisUrl"; label: string; kind?: "textarea" | "text" }[] = [
+    { key: "title", label: "Title" },
+    { key: "author", label: "Author" },
+    { key: "description", label: "Description", kind: "textarea" },
+    { key: "year", label: "First published in" },
+    { key: "subtitle", label: "Subtitle" },
+    { key: "editionTitle", label: "Edition" },
+    { key: "authors", label: "Authors", kind: "textarea" },
+    { key: "publishers", label: "Publisher", kind: "textarea" },
+    { key: "publishDate", label: "Published" },
+    { key: "pages", label: "Pages" },
+    { key: "isbns", label: "ISBN", kind: "textarea" },
+    { key: "subjects", label: "Subjects", kind: "textarea" },
+    { key: "sources", label: "Sources", kind: "textarea" },
+    { key: "url", label: "Catalog record" },
+    { key: "librisUrl", label: "Libris" },
+  ];
 
   return (
-    <section className="max-w-xl space-y-3 rounded-xl border bg-card p-4" aria-label="Book cover">
-      <h2 className="text-sm font-medium">{hasCover ? "Replace cover" : "Add cover"}</h2>
-      <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(event) => {
-        event.preventDefault();
-        const trimmed = url.trim();
-        if (!trimmed) return;
-        save.mutate({ url: trimmed });
-      }}>
-        <Input aria-label="Cover image URL" value={url} placeholder="https:// image URL" onChange={(event) => setUrl(event.target.value)} />
-        <Button type="submit" size="sm" variant="outline" disabled={save.isPending || !url.trim()}>
-          {save.isPending ? "Saving cover…" : "Use image URL"}
-        </Button>
-      </form>
-      <form className="flex flex-col gap-2 sm:flex-row sm:items-center" onSubmit={(event) => {
-        event.preventDefault();
-        if (!file) return;
-        save.mutate({ file });
-      }}>
-        <input ref={fileInput} aria-label="Cover image file" type="file" accept="image/jpeg,image/png,image/webp,image/gif"
-          className="block w-full text-sm file:mr-2 file:rounded-md file:border file:bg-transparent file:px-2 file:py-1"
-          onChange={(event) => setFile(event.target.files?.[0])} />
-        <Button type="submit" size="sm" variant="outline" disabled={save.isPending || !file}>
-          {save.isPending ? "Saving cover…" : "Upload cover"}
-        </Button>
-      </form>
-      <p className="text-xs text-muted-foreground">JPEG, PNG, WebP, or GIF up to 2 MB.</p>
-      {save.error && <p role="alert" className="text-xs text-destructive">{save.error.message}</p>}
-    </section>
+    <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next); }}>
+      <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col overflow-hidden" aria-describedby="edit-book-help">
+        <DialogHeader>
+          <DialogTitle>Edit Book</DialogTitle>
+          <DialogDescription id="edit-book-help">Change the title, description, first published year, cover, and book details. Empty fields can be filled in. Use one line for each author, publisher, ISBN, subject, or source.</DialogDescription>
+        </DialogHeader>
+        <form className="flex min-h-0 flex-1 flex-col gap-4" aria-label="Edit book" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+            {fields.map((field) => (
+              <label key={field.key} className="block space-y-1 text-sm font-medium">
+                <span>{field.label}</span>
+                {field.kind === "textarea" ? (
+                  <Textarea aria-label={field.label} value={draft[field.key]} onChange={(event) => setField(field.key, event.target.value)} />
+                ) : (
+                  <Input aria-label={field.label} value={draft[field.key]} onChange={(event) => setField(field.key, event.target.value)} />
+                )}
+              </label>
+            ))}
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={draft.owned} aria-label="Äger"
+                onChange={(event) => setDraft((current) => ({ ...current, owned: event.target.checked, ownedFormats: event.target.checked ? current.ownedFormats : [] }))} />
+              Äger
+            </label>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">Format jag äger</legend>
+              <div className="flex flex-wrap gap-4 text-sm">
+                {(Object.keys(ownedFormatLabels) as OwnedFormat[]).map((format) => (
+                  <label key={format} className="flex items-center gap-2">
+                    <input type="checkbox" checked={draft.ownedFormats.includes(format)}
+                      onChange={(event) => setDraft((current) => {
+                        const ownedFormats = event.target.checked ? [...current.ownedFormats, format] : current.ownedFormats.filter((item) => item !== format);
+                        return { ...current, ownedFormats, owned: ownedFormats.length > 0 ? true : current.owned };
+                      })} />
+                    {ownedFormatLabels[format]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">Läsformat</legend>
+              <div className="flex flex-wrap gap-4 text-sm">
+                {formats.map((format) => (
+                  <label key={format.value} className="flex items-center gap-2">
+                    <input type="checkbox" checked={draft.formats.includes(format.value)}
+                      onChange={(event) => setDraft((current) => ({
+                        ...current,
+                        formats: event.target.checked ? [...current.formats, format.value] : current.formats.filter((item) => item !== format.value),
+                      }))} />
+                    {format.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <TagEditor tags={draft.tags} library={library} onChange={(tags) => setField("tags", tags)} />
+            <SeriesEditor book={book} library={library} drafts={seriesDrafts} onChange={setSeriesDrafts} />
+            <fieldset className="space-y-3 rounded-xl border p-3">
+              <legend className="px-1 text-sm font-medium">{bookHasCover(book) ? "Replace cover" : "Add cover"}</legend>
+              <label className="block space-y-1 text-sm font-medium">
+                <span>Cover image URL</span>
+                <Input aria-label="Cover image URL" value={draft.coverUrl} placeholder="https:// image URL" onChange={(event) => setField("coverUrl", event.target.value)} />
+              </label>
+              <label className="block space-y-1 text-sm font-medium">
+                <span>Cover image file</span>
+                <input ref={fileInput} aria-label="Cover image file" type="file" accept="image/jpeg,image/png,image/webp,image/gif"
+                  className="block w-full text-sm file:mr-2 file:rounded-md file:border file:bg-transparent file:px-2 file:py-1"
+                  onChange={(event) => setFile(event.target.files?.[0])} />
+              </label>
+              <p className="text-xs text-muted-foreground">JPEG, PNG, WebP, or GIF up to 2 MB. Leave both empty to keep the current cover.</p>
+            </fieldset>
+            {notice && <p role="alert" className="text-sm text-destructive">{notice}</p>}
+            {update.error && !notice && <p role="alert" className="text-sm text-destructive">{update.error.message}</p>}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" disabled={busy}>{busy ? "Saving book…" : "Save book"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -270,12 +447,6 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
       <dd className="min-w-0 text-sm">{children}</dd>
     </div>
   );
-}
-
-function bookSeries(book: { series?: BookSeries | BookSeries[] | null }) {
-  const value = book.series;
-  const list = Array.isArray(value) ? value : value ? [value] : [];
-  return list.filter((item) => item.id && item.name).sort((a, b) => a.name.localeCompare(b.name, "sv"));
 }
 
 function sameAuthor(a: string, b: string) {
@@ -307,7 +478,8 @@ function SeriesBookPicker({ book, library, selected, onSelected, actions }: { bo
   }).sort((a, b) => a.title.localeCompare(b.title, "sv"));
   return (
     <>
-      <Input aria-label="Find a book to add to the series" placeholder="Find a book" value={query} onChange={(event) => setQuery(event.target.value)} />
+      <Input aria-label="Find a book to add to the series" placeholder="Find a book" value={query} onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
       <ul className="max-h-48 space-y-1 overflow-auto rounded-md border p-2 text-sm">
         {choices.map((item) => <li key={item.id}>
           <label className="flex items-center gap-2">
@@ -324,60 +496,61 @@ function SeriesBookPicker({ book, library, selected, onSelected, actions }: { bo
   );
 }
 
-function SeriesEditor({ book, library }: { book: LibraryBookCard; library: LibraryBookCard[] }) {
-  const update = useUpdateBook();
-  const series = bookSeries(book);
+function SeriesEditor({ book, library, drafts, onChange }: { book: LibraryBookCard; library: LibraryBookCard[]; drafts: SeriesDraft[]; onChange: (drafts: SeriesDraft[]) => void }) {
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editSelected, setEditSelected] = useState<string[]>([]);
-  useEffect(() => {
-    setName("");
-    setSelected([]);
-    setEditingId(null);
-  }, [book.id]);
-  const membersOf = (id: string) => library.filter((item) => bookSeries(item).some((entry) => entry.id === id));
+  const visible = drafts.filter((entry) => !entry.removed);
 
   return (
-    <section className="space-y-8">
-      {series.map((entry) => <div key={entry.id} className="space-y-3">
+    <section className="space-y-6">
+      {visible.map((entry) => <div key={entry.key} className="space-y-3">
         <h2 className="text-sm font-medium">Serie: {entry.name}</h2>
-        <SeriesCovers books={membersOf(entry.id)} />
-        {editingId === entry.id ? <form className="space-y-3" onSubmit={(event) => {
-          event.preventDefault();
-          update.mutate({ id: book.id, patch: { series: { id: entry.id, name: editName, memberIds: [book.id, ...editSelected] } } }, { onSuccess: () => setEditingId(null) });
-        }}>
+        {editingKey === entry.key ? <div className="space-y-3">
           <label className="block space-y-1 text-sm font-medium">
             <span>Serienamn</span>
-            <Input value={editName} onChange={(event) => setEditName(event.target.value)} />
+            <Input value={editName} onChange={(event) => setEditName(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
           </label>
           <SeriesBookPicker book={book} library={library} selected={editSelected} onSelected={setEditSelected} actions={<div className="flex flex-wrap gap-2">
-            <Button type="submit" variant="outline" disabled={update.isPending || !editName.trim()}>Save series</Button>
-            <Button type="button" variant="outline" disabled={update.isPending} onClick={() => setEditingId(null)}>Cancel</Button>
+            <Button type="button" variant="outline" disabled={!editName.trim()} onClick={() => {
+              onChange(drafts.map((item) => item.key === entry.key ? { ...item, name: editName.trim(), memberIds: [book.id, ...editSelected] } : item));
+              setEditingKey(null);
+            }}>Save series</Button>
+            <Button type="button" variant="outline" onClick={() => setEditingKey(null)}>Cancel</Button>
           </div>} />
-        </form> : <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" disabled={update.isPending} onClick={() => {
-            setEditingId(entry.id);
+        </div> : <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={() => {
+            setEditingKey(entry.key);
             setEditName(entry.name);
-            setEditSelected(membersOf(entry.id).filter((item) => item.id !== book.id).map((item) => item.id));
+            setEditSelected(entry.memberIds.filter((id) => id !== book.id));
           }}>Edit</Button>
-          <Button type="button" variant="outline" disabled={update.isPending} onClick={() => update.mutate({ id: book.id, patch: { series: { id: entry.id } } })}>Remove from series</Button>
+          <Button type="button" variant="outline" onClick={() => onChange(drafts.map((item) => item.key === entry.key ? { ...item, removed: true } : item))}>Remove from series</Button>
         </div>}
       </div>)}
-      <form className="space-y-3" onSubmit={(event) => {
-        event.preventDefault();
-        update.mutate({ id: book.id, patch: { series: { name, memberIds: [book.id, ...selected] } } }, { onSuccess: () => { setName(""); setSelected([]); } });
-      }}>
+      <div className="space-y-3">
         <label className="block space-y-1 text-sm font-medium">
           <span>Koppla till en serie</span>
-          <Input aria-label="Serienamn" value={name} onChange={(event) => setName(event.target.value)} />
+          <Input aria-label="Serienamn" value={name} onChange={(event) => setName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              if (!name.trim()) return;
+              onChange([...drafts, { key: `new-${Date.now()}`, name: name.trim(), memberIds: [book.id, ...selected] }]);
+              setName("");
+              setSelected([]);
+            }} />
         </label>
         <SeriesBookPicker book={book} library={library} selected={selected} onSelected={setSelected} actions={
-          <Button type="submit" variant="outline" disabled={update.isPending || !name.trim()}>Save series</Button>
+          <Button type="button" variant="outline" disabled={!name.trim()} onClick={() => {
+            onChange([...drafts, { key: `new-${Date.now()}`, name: name.trim(), memberIds: [book.id, ...selected] }]);
+            setName("");
+            setSelected([]);
+          }}>Save series</Button>
         } />
-      </form>
-      {update.error && <p role="alert" className="text-sm text-destructive">{update.error.message}</p>}
+      </div>
     </section>
   );
 }
@@ -388,8 +561,7 @@ export function BookDetailPage() {
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
   }, [bookId]);
-  const owned = useUpdateBook();
-  const formatsUpdate = useUpdateBook();
+  const [editing, setEditing] = useState(false);
   const library = useQuery({
     queryKey: bookLibraryKey,
     staleTime: 0,
@@ -444,14 +616,19 @@ export function BookDetailPage() {
         </div>
         <div className="min-w-0 space-y-5">
           <div className="space-y-2">
-            <TitleEditor book={book} />
+            <header className="space-y-2">
+              <div className="flex flex-wrap items-start gap-3">
+                <h1 className="font-serif text-4xl leading-tight">{book.title}</h1>
+                <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}>Edit Book</Button>
+              </div>
+            </header>
             {libraryAuthor && <p className="text-xl">by {libraryAuthor}</p>}
             {details?.year && <p className="text-sm text-muted-foreground">First published in {details.year}</p>}
           </div>
           {details?.description && <Description text={details.description} />}
         </div>
       </div>
-      <CoverEditor book={book} />
+      <EditBookDialog book={book} library={library.data ?? []} open={editing} onOpenChange={setEditing} />
       <section id="details" className="scroll-mt-24 space-y-2">
         <h2 className="font-serif text-2xl">Book details</h2>
         <dl>
@@ -467,49 +644,18 @@ export function BookDetailPage() {
           {book.sources.length > 0 && <DetailRow label="Sources">{book.sources.join(", ")}</DetailRow>}
           {details?.url && <DetailRow label="Catalog record"><a className="underline" href={details.url} target="_blank" rel="noopener noreferrer">{details.url.replace(/^https?:\/\//, "")}</a></DetailRow>}
           {details?.librisUrl && details.librisUrl !== details.url && <DetailRow label="Libris"><a className="underline" href={details.librisUrl} target="_blank" rel="noopener noreferrer">Libris record</a></DetailRow>}
+          <DetailRow label="Äger">{book.owned === true ? "Ja" : "Nej"}</DetailRow>
+          {(book.ownedFormats ?? []).length > 0 && <DetailRow label="Format jag äger">{(book.ownedFormats ?? []).map((format) => ownedFormatLabels[format]).join(", ")}</DetailRow>}
+          {(book.formats ?? []).length > 0 && <DetailRow label="Läsformat">{formats.filter((format) => (book.formats ?? []).includes(format.value)).map((format) => format.label).join(", ")}</DetailRow>}
+          {book.tags.length > 0 && <DetailRow label="Tags">{book.tags.join(", ")}</DetailRow>}
         </dl>
       </section>
-      <section className="space-y-8 border-t pt-8">
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={book.owned === true} disabled={owned.isPending}
-            onChange={(event) => owned.mutate({ id: book.id, patch: { owned: event.target.checked } })} />
-          Äger
-        </label>
-        <fieldset className="space-y-2" disabled={owned.isPending}>
-          <legend className="text-sm font-medium">Format jag äger</legend>
-          <div className="flex flex-wrap gap-4 text-sm">
-            {(Object.keys(ownedFormatLabels) as OwnedFormat[]).map((format) => <label key={format} className="flex items-center gap-2">
-              <input type="checkbox" checked={(book.ownedFormats ?? []).includes(format)}
-                onChange={(event) => {
-                  const current = book.ownedFormats ?? [];
-                  const ownedFormats = event.target.checked ? [...current, format] : current.filter((item) => item !== format);
-                  owned.mutate({ id: book.id, patch: ownedFormats.length > 0 ? { ownedFormats, owned: true } : { ownedFormats } });
-                }} />
-              {ownedFormatLabels[format]}
-            </label>)}
-          </div>
-        </fieldset>
-        {owned.error && <p role="alert" className="text-sm text-destructive">{owned.error.message}</p>}
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Läsformat</legend>
-          <div className="flex flex-wrap gap-4 text-sm">
-            {formats.map((format) => <label key={format.value} className="flex items-center gap-2">
-              <input type="checkbox" checked={(book.formats ?? []).includes(format.value)} disabled={formatsUpdate.isPending}
-                onChange={(event) => {
-                  const current = book.formats ?? [];
-                  formatsUpdate.mutate({
-                    id: book.id,
-                    patch: { formats: event.target.checked ? [...current, format.value] : current.filter((item) => item !== format.value) },
-                  });
-                }} />
-              {format.label}
-            </label>)}
-          </div>
-          {formatsUpdate.error && <p role="alert" className="text-sm text-destructive">{formatsUpdate.error.message}</p>}
-        </fieldset>
-        <TagEditor book={book} library={library.data ?? []} />
-        <SeriesEditor book={book} library={library.data ?? []} />
-      </section>
+      {bookSeries(book).length > 0 && <section className="space-y-8">
+        {bookSeries(book).map((entry) => <div key={entry.id} className="space-y-3">
+          <h2 className="text-sm font-medium">Serie: {entry.name}</h2>
+          <SeriesCovers books={(library.data ?? []).filter((item) => bookSeries(item).some((series) => series.id === entry.id))} />
+        </div>)}
+      </section>}
     </article>
   );
 }

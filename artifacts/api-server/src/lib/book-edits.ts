@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { BookSeries, LibraryBook, OwnedFormat, ReadingFormat, ReadingStatus } from "./books-import";
+import type { BookDetails, BookSeries, LibraryBook, OwnedFormat, ReadingFormat, ReadingStatus } from "./books-import";
 
 export type BookEdit = {
   title?: string;
+  author?: string;
+  isbns?: string[];
+  details?: BookDetails;
   status?: ReadingStatus;
   tags?: string[];
   owned?: boolean;
@@ -12,6 +15,13 @@ export type BookEdit = {
 };
 
 const TITLE_MAX = 300;
+const AUTHOR_MAX = 500;
+const TEXT_MAX = 300;
+const DESCRIPTION_MAX = 16000;
+const URL_MAX = 500;
+const LIST_MAX = 80;
+const LIST_ITEM_MAX = 300;
+const ISBN_MAX = 10;
 
 export class BookEditError extends Error {}
 
@@ -25,6 +35,110 @@ function cleanTitle(value: unknown): string {
   if (!title) throw new BookEditError("Enter a title.");
   if (title.length > TITLE_MAX) throw new BookEditError("A title can have at most 300 characters.");
   return title;
+}
+
+function cleanAuthor(value: unknown): string {
+  if (typeof value !== "string") throw new BookEditError("Author must be text.");
+  const author = value.trim().replace(/\s+/g, " ");
+  if (author.length > AUTHOR_MAX) throw new BookEditError("An author can have at most 500 characters.");
+  return author;
+}
+
+function cleanIsbn(value: string): string {
+  const clean = value.replace(/[\s-]/g, "").toUpperCase();
+  return /^(?:\d{13}|\d{9}[\dX])$/.test(clean) ? clean : "";
+}
+
+function cleanIsbns(value: unknown): string[] {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) throw new BookEditError("ISBN must be text.");
+  if (value.length > ISBN_MAX) throw new BookEditError("A book can have at most 10 ISBNs.");
+  const isbns: string[] = [];
+  for (const raw of value) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const isbn = cleanIsbn(trimmed);
+    if (!isbn) throw new BookEditError("Enter a valid ISBN.");
+    if (!isbns.includes(isbn)) isbns.push(isbn);
+  }
+  return isbns;
+}
+
+function cleanText(value: unknown, label: string, max = TEXT_MAX): string {
+  if (typeof value !== "string") throw new BookEditError(`${label} must be text.`);
+  const text = value.trim().replace(/\s+/g, " ");
+  if (text.length > max) throw new BookEditError(`${label} can have at most ${max} characters.`);
+  return text;
+}
+
+function cleanDescription(value: unknown): string {
+  if (typeof value !== "string") throw new BookEditError("Description must be text.");
+  const text = value.replace(/\r\n/g, "\n").trim();
+  if (text.length > DESCRIPTION_MAX) throw new BookEditError("A description can have at most 16000 characters.");
+  return text;
+}
+
+function cleanUrl(value: unknown, label: string): string {
+  if (typeof value !== "string") throw new BookEditError(`${label} must be text.`);
+  const url = value.trim();
+  if (!url) return "";
+  if (url.length > URL_MAX) throw new BookEditError(`${label} can have at most ${URL_MAX} characters.`);
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("protocol");
+  } catch {
+    throw new BookEditError(`Enter a valid ${label.toLocaleLowerCase("en")} URL.`);
+  }
+  return url;
+}
+
+function cleanYear(value: unknown): number | null {
+  if (value === null || value === "") return null;
+  const year = typeof value === "number" ? value : typeof value === "string" && /^\d{1,4}$/.test(value.trim()) ? Number(value.trim()) : NaN;
+  if (!Number.isInteger(year) || year < 1 || year > 2100) throw new BookEditError("Enter a first published year from 1 to 2100.");
+  return year;
+}
+
+function cleanPages(value: unknown): number | null {
+  if (value === null || value === "") return null;
+  const pages = typeof value === "number" ? value : typeof value === "string" && /^\d{1,5}$/.test(value.trim()) ? Number(value.trim()) : NaN;
+  if (!Number.isInteger(pages) || pages < 1 || pages > 20000) throw new BookEditError("Enter a page count from 1 to 20000.");
+  return pages;
+}
+
+function cleanList(value: unknown, label: string): string[] {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) throw new BookEditError(`${label} must be text.`);
+  if (value.length > LIST_MAX) throw new BookEditError(`A book can have at most ${LIST_MAX} ${label.toLocaleLowerCase("en")}.`);
+  const seen = new Set<string>();
+  const items: string[] = [];
+  for (const raw of value) {
+    const item = raw.trim().replace(/\s+/g, " ");
+    if (!item) continue;
+    if (item.length > LIST_ITEM_MAX) throw new BookEditError(`Each ${label.toLocaleLowerCase("en").replace(/s$/, "")} can have at most ${LIST_ITEM_MAX} characters.`);
+    const key = item.toLocaleLowerCase("sv-SE");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push(item);
+  }
+  return items;
+}
+
+function cleanDetails(value: unknown, current: BookDetails | undefined): BookDetails {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new BookEditError("Book details must be an object.");
+  const input = value as Record<string, unknown>;
+  const next: BookDetails = { ...current };
+  if ("subtitle" in input) next.subtitle = cleanText(input.subtitle, "Subtitle");
+  if ("editionTitle" in input) next.editionTitle = cleanText(input.editionTitle, "Edition");
+  if ("authors" in input) next.authors = cleanList(input.authors, "Authors");
+  if ("publishers" in input) next.publishers = cleanList(input.publishers, "Publishers");
+  if ("publishDate" in input) next.publishDate = cleanText(input.publishDate, "Published");
+  if ("year" in input) next.year = cleanYear(input.year);
+  if ("pages" in input) next.pages = cleanPages(input.pages);
+  if ("description" in input) next.description = cleanDescription(input.description);
+  if ("subjects" in input) next.subjects = cleanList(input.subjects, "Subjects");
+  if ("sources" in input) next.sources = cleanList(input.sources, "Sources");
+  if ("url" in input) next.url = cleanUrl(input.url, "Catalog record");
+  if ("librisUrl" in input) next.librisUrl = cleanUrl(input.librisUrl, "Libris");
+  return next;
 }
 
 function cleanTags(value: string[]): string[] {
@@ -142,6 +256,19 @@ export function applyBookEdits(books: LibraryBook[], bookId: string, edit: BookE
   let working = found;
   if (edit.title !== undefined) {
     working = { ...working, title: cleanTitle(edit.title) };
+    save(working);
+  }
+  if (edit.author !== undefined) {
+    working = { ...next.get(bookId)!, author: cleanAuthor(edit.author) };
+    save(working);
+  }
+  if (edit.isbns !== undefined) {
+    working = { ...next.get(bookId)!, isbns: cleanIsbns(edit.isbns) };
+    save(working);
+  }
+  if (edit.details !== undefined) {
+    const currentBook = next.get(bookId)!;
+    working = { ...currentBook, details: cleanDetails(edit.details, currentBook.details) };
     save(working);
   }
   if (edit.status !== undefined) {
