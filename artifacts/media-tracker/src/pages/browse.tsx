@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
+import { useState, useEffect, useRef, useCallback, type FormEvent, type ReactNode } from "react";
+import { useLocation } from "wouter";
 import {
   useDiscoverMedia,
   useGetGenres,
@@ -11,6 +12,7 @@ import { MediaCard } from "@/components/media/media-card";
 import { ContentFilterToggles } from "@/components/media/content-filter-toggles";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { withContentFilters } from "@/lib/content-filters";
 import { useHideTrackedPreference } from "@/hooks/use-hide-tracked";
@@ -29,7 +31,7 @@ import {
   providerCollectionSort,
   type ProviderCollection,
 } from "@/lib/streaming-browse";
-import { SlidersHorizontal, ChevronDown } from "lucide-react";
+import { SlidersHorizontal, ChevronDown, Search } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -87,6 +89,27 @@ function FilterMenu({
 }
 
 export function Browse() {
+  const [, navigate] = useLocation();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) return;
+    const timer = setTimeout(() => {
+      navigate(`/search?${new URLSearchParams({ q: trimmed })}`);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery, navigate]);
+
+  function searchTitles(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const query = searchQuery.trim();
+    if (query) {
+      navigate(`/search?${new URLSearchParams({ q: query })}`);
+    }
+  }
+
   const [mediaType, setMediaType] = useState<MediaType>("movie");
   const [selectedGenre, setSelectedGenre] = useState<number | null>(null);
   const [sortBy, setSortBy] = useState<SortValue>("popularity.desc");
@@ -244,154 +267,186 @@ export function Browse() {
           )}
         </div>
 
-        <div className="flex bg-muted rounded-lg p-1 w-fit">
+        <form role="search" aria-label="Search titles from Browse" onSubmit={searchTitles} className="flex w-full max-w-2xl items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              aria-label="Search movies and TV shows"
+              className="pl-9"
+              name="q"
+              placeholder="Search movies & TV shows…"
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+            />
+          </div>
+          <Button type="submit">Search</Button>
+        </form>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex bg-muted rounded-lg p-1 w-fit">
+            <Button
+              variant={mediaType === "movie" ? "default" : "ghost"}
+              size="sm"
+              onClick={() => resetAndFilter({ type: "movie", genre: null, provider: null })}
+            >
+              Movies
+            </Button>
+            <Button
+              variant={mediaType === "tv" ? "default" : "ghost"}
+              size="sm"
+              onClick={() => resetAndFilter({
+                type: "tv",
+                genre: null,
+                provider: null,
+                sort: sortBy === "revenue.desc" ? "popularity.desc" : undefined,
+              })}
+            >
+              TV Shows
+            </Button>
+          </div>
           <Button
-            variant={mediaType === "movie" ? "default" : "ghost"}
+            type="button"
+            variant="ghost"
             size="sm"
-            onClick={() => resetAndFilter({ type: "movie", genre: null, provider: null })}
+            className="text-muted-foreground"
+            aria-expanded={showMoreOptions}
+            onClick={() => setShowMoreOptions((open) => !open)}
           >
-            Movies
-          </Button>
-          <Button
-            variant={mediaType === "tv" ? "default" : "ghost"}
-            size="sm"
-            onClick={() => resetAndFilter({
-              type: "tv",
-              genre: null,
-              provider: null,
-              sort: sortBy === "revenue.desc" ? "popularity.desc" : undefined,
-            })}
-          >
-            TV Shows
+            {showMoreOptions ? "Hide options" : "Show more search options"}
           </Button>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <FilterMenu
-            label={selectedProvider?.providerName ?? "Streaming service"}
-            active={selectedProviderId !== null}
-          >
-            <DropdownMenuItem
-              className={cn("cursor-pointer", selectedProviderId === null && "bg-muted")}
-              onClick={() => resetAndFilter({ provider: null })}
-            >
-              Any service
-              {selectedProviderId === null && <span className="ml-auto text-[10px] text-muted-foreground">✓</span>}
-            </DropdownMenuItem>
-            {streamingProviders?.providers.map((provider) => (
-              <DropdownMenuItem
-                key={provider.providerId}
-                className={cn("cursor-pointer gap-2", selectedProviderId === provider.providerId && "bg-muted")}
-                onClick={() => resetAndFilter({ provider: provider.providerId, collection: "popular" })}
+        {showMoreOptions ? (
+          <>
+            <div className="flex flex-wrap gap-2">
+              <FilterMenu
+                label={selectedProvider?.providerName ?? "Streaming service"}
+                active={selectedProviderId !== null}
               >
-                <img
-                  src={`${TMDB_PROVIDER_LOGO}${provider.logoPath}`}
-                  alt=""
-                  className="h-5 w-5 rounded object-cover"
-                  loading="lazy"
-                />
-                <span>{provider.providerName}</span>
-                {selectedProviderId === provider.providerId && (
-                  <span className="ml-auto text-[10px] text-muted-foreground">✓</span>
-                )}
-              </DropdownMenuItem>
-            ))}
-          </FilterMenu>
-
-          {selectedProviderId && (
-            <div className="flex bg-muted rounded-lg p-1">
-              {PROVIDER_COLLECTION_OPTIONS.map((option) => (
-                <Button
-                  key={option.value}
-                  variant={providerCollection === option.value ? "default" : "ghost"}
-                  size="sm"
-                  onClick={() => resetAndFilter({ collection: option.value })}
+                <DropdownMenuItem
+                  className={cn("cursor-pointer", selectedProviderId === null && "bg-muted")}
+                  onClick={() => resetAndFilter({ provider: null })}
                 >
-                  {option.label}
-                </Button>
-              ))}
+                  Any service
+                  {selectedProviderId === null && <span className="ml-auto text-[10px] text-muted-foreground">✓</span>}
+                </DropdownMenuItem>
+                {streamingProviders?.providers.map((provider) => (
+                  <DropdownMenuItem
+                    key={provider.providerId}
+                    className={cn("cursor-pointer gap-2", selectedProviderId === provider.providerId && "bg-muted")}
+                    onClick={() => resetAndFilter({ provider: provider.providerId, collection: "popular" })}
+                  >
+                    <img
+                      src={`${TMDB_PROVIDER_LOGO}${provider.logoPath}`}
+                      alt=""
+                      className="h-5 w-5 rounded object-cover"
+                      loading="lazy"
+                    />
+                    <span>{provider.providerName}</span>
+                    {selectedProviderId === provider.providerId && (
+                      <span className="ml-auto text-[10px] text-muted-foreground">✓</span>
+                    )}
+                  </DropdownMenuItem>
+                ))}
+              </FilterMenu>
+
+              {selectedProviderId && (
+                <div className="flex bg-muted rounded-lg p-1">
+                  {PROVIDER_COLLECTION_OPTIONS.map((option) => (
+                    <Button
+                      key={option.value}
+                      variant={providerCollection === option.value ? "default" : "ghost"}
+                      size="sm"
+                      onClick={() => resetAndFilter({ collection: option.value })}
+                    >
+                      {option.label}
+                    </Button>
+                  ))}
+                </div>
+              )}
             </div>
-          )}
-        </div>
 
-        <div className="flex flex-wrap gap-2">
-          <FilterMenu
-            label={yearRange.min !== undefined || yearRange.max !== undefined ? yearRange.label : "Year"}
-            active={yearRange.min !== undefined || yearRange.max !== undefined}
-          >
-            {YEAR_OPTIONS.map(opt => (
-              <DropdownMenuItem
-                key={opt.label}
-                className={cn("cursor-pointer", yearRange.label === opt.label && "bg-muted")}
-                onClick={() => resetAndFilter({ year: opt })}
+            <div className="flex flex-wrap gap-2">
+              <FilterMenu
+                label={yearRange.min !== undefined || yearRange.max !== undefined ? yearRange.label : "Year"}
+                active={yearRange.min !== undefined || yearRange.max !== undefined}
               >
-                {opt.label}
-              </DropdownMenuItem>
-            ))}
-          </FilterMenu>
+                {YEAR_OPTIONS.map(opt => (
+                  <DropdownMenuItem
+                    key={opt.label}
+                    className={cn("cursor-pointer", yearRange.label === opt.label && "bg-muted")}
+                    onClick={() => resetAndFilter({ year: opt })}
+                  >
+                    {opt.label}
+                  </DropdownMenuItem>
+                ))}
+              </FilterMenu>
 
-          <FilterMenu
-            label={minRating !== undefined ? `Rating ${minRating}+` : "Rating"}
-            active={minRating !== undefined}
-          >
-            {RATING_OPTIONS.map(opt => (
-              <DropdownMenuItem
-                key={opt.label}
-                className={cn("cursor-pointer", minRating === opt.value && "bg-muted")}
-                onClick={() => resetAndFilter({ rating: opt.value })}
+              <FilterMenu
+                label={minRating !== undefined ? `Rating ${minRating}+` : "Rating"}
+                active={minRating !== undefined}
               >
-                {opt.label}
-              </DropdownMenuItem>
-            ))}
-          </FilterMenu>
+                {RATING_OPTIONS.map(opt => (
+                  <DropdownMenuItem
+                    key={opt.label}
+                    className={cn("cursor-pointer", minRating === opt.value && "bg-muted")}
+                    onClick={() => resetAndFilter({ rating: opt.value })}
+                  >
+                    {opt.label}
+                  </DropdownMenuItem>
+                ))}
+              </FilterMenu>
 
-          <FilterMenu
-            label={language !== undefined ? (LANGUAGE_OPTIONS.find(l => l.value === language)?.label ?? "Language") : "Language"}
-            active={language !== undefined}
-          >
-            {LANGUAGE_OPTIONS.map(opt => (
-              <DropdownMenuItem
-                key={opt.label}
-                className={cn("cursor-pointer", language === opt.value && "bg-muted")}
-                onClick={() => resetAndFilter({ lang: opt.value })}
+              <FilterMenu
+                label={language !== undefined ? (LANGUAGE_OPTIONS.find(l => l.value === language)?.label ?? "Language") : "Language"}
+                active={language !== undefined}
               >
-                {opt.label}
-              </DropdownMenuItem>
-            ))}
-          </FilterMenu>
+                {LANGUAGE_OPTIONS.map(opt => (
+                  <DropdownMenuItem
+                    key={opt.label}
+                    className={cn("cursor-pointer", language === opt.value && "bg-muted")}
+                    onClick={() => resetAndFilter({ lang: opt.value })}
+                  >
+                    {opt.label}
+                  </DropdownMenuItem>
+                ))}
+              </FilterMenu>
 
-          <FilterMenu
-            label={activeGenres?.find(g => g.id === selectedGenre)?.name ?? "Genre"}
-            active={selectedGenre !== null}
-          >
-            <DropdownMenuItem
-              className={cn("cursor-pointer", selectedGenre === null && "bg-muted")}
-              onClick={() => resetAndFilter({ genre: null })}
-            >
-              All
-              {selectedGenre === null && <span className="ml-auto text-[10px] text-muted-foreground">✓</span>}
-            </DropdownMenuItem>
-            {activeGenres?.map(genre => (
-              <DropdownMenuItem
-                key={genre.id}
-                className={cn("cursor-pointer", selectedGenre === genre.id && "bg-muted")}
-                onClick={() => resetAndFilter({ genre: genre.id })}
+              <FilterMenu
+                label={activeGenres?.find(g => g.id === selectedGenre)?.name ?? "Genre"}
+                active={selectedGenre !== null}
               >
-                {genre.name}
-                {selectedGenre === genre.id && <span className="ml-auto text-[10px] text-muted-foreground">✓</span>}
-              </DropdownMenuItem>
-            ))}
-          </FilterMenu>
-        </div>
+                <DropdownMenuItem
+                  className={cn("cursor-pointer", selectedGenre === null && "bg-muted")}
+                  onClick={() => resetAndFilter({ genre: null })}
+                >
+                  All
+                  {selectedGenre === null && <span className="ml-auto text-[10px] text-muted-foreground">✓</span>}
+                </DropdownMenuItem>
+                {activeGenres?.map(genre => (
+                  <DropdownMenuItem
+                    key={genre.id}
+                    className={cn("cursor-pointer", selectedGenre === genre.id && "bg-muted")}
+                    onClick={() => resetAndFilter({ genre: genre.id })}
+                  >
+                    {genre.name}
+                    {selectedGenre === genre.id && <span className="ml-auto text-[10px] text-muted-foreground">✓</span>}
+                  </DropdownMenuItem>
+                ))}
+              </FilterMenu>
+            </div>
+
+            <ContentFilterToggles
+              hideAdult={hideAdult}
+              onHideAdultChange={setHideAdult}
+              hideTracked={hideTracked}
+              onHideTrackedChange={setHideTracked}
+              idPrefix="browse"
+            />
+          </>
+        ) : null}
       </div>
-
-      <ContentFilterToggles
-        hideAdult={hideAdult}
-        onHideAdultChange={setHideAdult}
-        hideTracked={hideTracked}
-        onHideTrackedChange={setHideTracked}
-        idPrefix="browse"
-      />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
         {allItems.map(item => (

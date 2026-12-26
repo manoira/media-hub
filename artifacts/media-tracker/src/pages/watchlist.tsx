@@ -86,9 +86,10 @@ export function WatchlistContent() {
 
   const { data: genres } = useGetGenres({ query: { queryKey: getGetGenresQueryKey() } });
 
+  const showEpisodeProgress = !(filters.statuses.length === 1 && filters.statuses.includes("watched"));
   const tvProgressIds = useMemo(
-    () => displayItems.filter(item => item.mediaType === "tv").map(item => item.tmdbId),
-    [displayItems],
+    () => showEpisodeProgress ? displayItems.filter(item => item.mediaType === "tv").map(item => item.tmdbId) : [],
+    [displayItems, showEpisodeProgress],
   );
 
   const activeGenres = useMemo(() => {
@@ -200,7 +201,18 @@ export function WatchlistContent() {
             {viewMode === "list" ? (
               <div className="flex flex-col gap-2">
                 {displayItems.map(item => (
-                  <WatchlistListRow key={item.id} item={item} showProgress={item.mediaType === "tv"} />
+                  <WatchlistListRow key={item.id} item={item} showProgress={showEpisodeProgress && item.mediaType === "tv"} />
+                ))}
+              </div>
+            ) : viewMode === "dense" ? (
+              <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 xl:grid-cols-12">
+                {displayItems.map(item => (
+                  <MediaCard
+                    key={item.id}
+                    item={item}
+                    variant="dense"
+                    showProgress={false}
+                  />
                 ))}
               </div>
             ) : (
@@ -210,7 +222,7 @@ export function WatchlistContent() {
                     key={item.id}
                     item={item}
                     variant="tracking"
-                    showProgress={item.mediaType === "tv"}
+                    showProgress={showEpisodeProgress && item.mediaType === "tv"}
                   />
                 ))}
               </div>
