@@ -21,6 +21,10 @@ function yearFrom(value: string | undefined): number | null {
   return match ? Number(match[0]) : null;
 }
 
+function catalogSources(book: LibraryBook, hasLibris: boolean) {
+  return [book.goodreads.length ? "Goodreads" : null, book.storytel.length ? "Storytel" : null, book.openLibraryWork ? "Open Library" : null, hasLibris ? "Libris" : null].filter((value): value is string => Boolean(value));
+}
+
 function publicBook(
   book: LibraryBook,
   metadata: Map<string, OpenLibraryMetadata>,
@@ -29,22 +33,37 @@ function publicBook(
 ) {
   const enrichment = supplementMetadata(chooseOpenLibraryMetadata(book, metadata) ?? catalogMetadata(book), libris.get(book.id));
   const cached = cachedCoverUrl(book.id, covers.get(book.id));
-  const openLibrary = enrichment ? {
+  const saved = book.details;
+  const base = enrichment ? {
     ...enrichment,
     coverUrl: cached || (isClientCoverUrl(enrichment.coverUrl) ? enrichment.coverUrl : null),
     year: "year" in enrichment && typeof enrichment.year === "number" ? enrichment.year : yearFrom(enrichment.publishDate),
     description: "description" in enrichment && typeof enrichment.description === "string" ? enrichment.description : "",
-  } : cached ? { authors: [], publishers: [], publishDate: "", pages: null, url: "", coverUrl: cached, description: "" } : null;
+  } : cached || saved ? { authors: [], publishers: [], publishDate: "", pages: null, url: "", coverUrl: cached, description: "", year: null as number | null } : null;
+  const openLibrary = base ? {
+    ...base,
+    subtitle: saved && "subtitle" in saved ? saved.subtitle ?? "" : "subtitle" in base ? base.subtitle : "",
+    title: saved && "editionTitle" in saved ? saved.editionTitle || undefined : "title" in base ? base.title : undefined,
+    authors: saved && "authors" in saved ? saved.authors ?? [] : base.authors,
+    publishers: saved && "publishers" in saved ? saved.publishers ?? [] : base.publishers,
+    publishDate: saved && "publishDate" in saved ? saved.publishDate ?? "" : base.publishDate,
+    year: saved && "year" in saved ? saved.year ?? null : "year" in base && typeof base.year === "number" ? base.year : yearFrom(base.publishDate),
+    pages: saved && "pages" in saved ? saved.pages ?? null : base.pages,
+    description: saved && "description" in saved ? saved.description ?? "" : "description" in base && typeof base.description === "string" ? base.description : "",
+    subjects: saved && "subjects" in saved ? saved.subjects ?? [] : "subjects" in base && Array.isArray(base.subjects) ? base.subjects : [],
+    url: saved && "url" in saved ? saved.url ?? "" : base.url,
+    librisUrl: saved && "librisUrl" in saved ? saved.librisUrl || undefined : "librisUrl" in base ? base.librisUrl : undefined,
+  } : null;
   return {
     id: book.id, title: book.title, author: book.author, status: book.status,
     coverUrls: [...new Set([
       cached,
-      ...publisherCoverUrls(book, enrichment?.publishers ?? []),
+      ...publisherCoverUrls(book, openLibrary?.publishers ?? enrichment?.publishers ?? []),
       ...(enrichment && "coverUrls" in enrichment && Array.isArray(enrichment.coverUrls) ? enrichment.coverUrls : []),
       enrichment?.coverUrl,
     ].filter((url): url is string => typeof url === "string" && isClientCoverUrl(url)))],
     isbns: book.isbns, tags: book.tags, owned: book.owned === true, ownedFormats: savedOwnedFormats(book), formats: savedFormats(book), series: savedSeries(book),
-    sources: [book.goodreads.length ? "Goodreads" : null, book.storytel.length ? "Storytel" : null, book.openLibraryWork ? "Open Library" : null, libris.has(book.id) ? "Libris" : null].filter(Boolean),
+    sources: saved && "sources" in saved ? saved.sources ?? [] : catalogSources(book, libris.has(book.id)),
     openLibrary,
   };
 }
@@ -155,6 +174,9 @@ router.patch("/books/:bookId", async (req, res) => {
   }
   const edit: BookEdit = {};
   if ("title" in body) edit.title = body.title;
+  if ("author" in body) edit.author = body.author;
+  if ("isbns" in body) edit.isbns = body.isbns;
+  if ("details" in body) edit.details = body.details;
   if ("status" in body) edit.status = body.status;
   if ("tags" in body) edit.tags = body.tags;
   if ("owned" in body) edit.owned = body.owned;
