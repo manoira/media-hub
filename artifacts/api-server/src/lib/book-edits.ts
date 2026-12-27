@@ -174,10 +174,14 @@ function sameSeriesName(a: string, b: string) {
   return a.trim().toLocaleLowerCase("sv-SE") === b.trim().toLocaleLowerCase("sv-SE");
 }
 
+function normalizedSeriesOrderText(value: string) {
+  return value.trim().replace(",", ".");
+}
+
 function storedSeriesOrder(value: unknown): number | undefined {
   if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 9999) return value;
-  if (typeof value === "string" && /^\d+(?:\.\d{1,2})?$/.test(value.trim())) {
-    const order = Number(value.trim());
+  if (typeof value === "string" && /^\d+(?:[.,]\d{1,2})?$/.test(value.trim())) {
+    const order = Number(normalizedSeriesOrderText(value));
     if (Number.isFinite(order) && order >= 0 && order <= 9999) return order;
   }
   return undefined;

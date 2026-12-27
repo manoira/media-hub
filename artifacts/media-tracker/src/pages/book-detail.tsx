@@ -154,6 +154,18 @@ function seriesOrderText(order: number | null | undefined) {
   return order == null ? "" : String(order);
 }
 
+function normalizedSeriesOrder(value: string) {
+  return value.trim().replace(",", ".");
+}
+
+function validSeriesOrder(value: string) {
+  const order = normalizedSeriesOrder(value);
+  if (!order) return true;
+  if (!/^\d+(?:\.\d{1,2})?$/.test(order)) return false;
+  const number = Number(order);
+  return Number.isFinite(number) && number >= 0 && number <= 9999;
+}
+
 function seriesLabel(entry: BookSeries) {
   return entry.order == null ? entry.name : `${entry.name} · ${entry.order}`;
 }
@@ -277,10 +289,9 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
     }));
   }
 
-  async function saveSeries() {
-    const current = seriesDraftsFromBook(book, library);
+  function pendingSeries() {
     const pending = [...seriesDrafts];
-    if (newSeriesName.trim()) {
+    if (newSeriesName.trim() || newSeriesOrder.trim()) {
       pending.push({
         key: "new-pending",
         name: newSeriesName.trim(),
@@ -288,19 +299,33 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
         memberIds: [book.id, ...newSeriesMembers],
       });
     }
+    return pending;
+  }
+
+  function validateSeries() {
+    for (const entry of pendingSeries().filter((item) => !item.removed)) {
+      const name = entry.name.trim();
+      if (!name || name.length > 80) throw new Error("Enter a series name of 1–80 characters.");
+      if (!validSeriesOrder(entry.order)) throw new Error("Enter a series number from 0 to 9999.");
+    }
+  }
+
+  async function saveSeries() {
+    const current = seriesDraftsFromBook(book, library);
+    const pending = pendingSeries();
     for (const entry of pending.filter((item) => item.removed && item.id)) {
       await update.mutateAsync({ id: book.id, patch: { series: { id: entry.id! } } });
     }
     for (const entry of pending.filter((item) => !item.removed)) {
       const name = entry.name.trim();
-      if (!name) throw new Error("Enter a series name of 1–80 characters.");
+      const order = normalizedSeriesOrder(entry.order);
       const memberIds = [...new Set([book.id, ...entry.memberIds])];
       const previous = current.find((item) => item.id && item.id === entry.id);
       const sameMembers = previous && previous.memberIds.slice().sort().join("\n") === memberIds.slice().sort().join("\n");
-      if (previous && previous.name === name && previous.order === entry.order.trim() && sameMembers) continue;
+      if (previous && previous.name === name && normalizedSeriesOrder(previous.order) === order && sameMembers) continue;
       await update.mutateAsync({
         id: book.id,
-        patch: { series: entry.id ? { id: entry.id, name, memberIds, order: entry.order.trim() } : { name, memberIds, order: entry.order.trim() } },
+        patch: { series: entry.id ? { id: entry.id, name, memberIds, order } : { name, memberIds, order } },
       });
     }
   }
@@ -325,9 +350,16 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
       url: draft.url,
       librisUrl: draft.librisUrl,
     };
+    try {
+      validateSeries();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The book could not be saved.");
+      return;
+    }
     setSaving(true);
     setNotice("");
     try {
+      await saveSeries();
       await update.mutateAsync({
         id: book.id,
         patch: {
@@ -341,7 +373,6 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
           tags: draft.tags,
         },
       });
-      await saveSeries();
       await saveCover();
       await queryClient.invalidateQueries({ queryKey: bookLibraryKey });
       onOpenChange(false);

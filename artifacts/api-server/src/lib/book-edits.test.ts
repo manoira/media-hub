@@ -131,4 +131,8 @@ test("a series stores the book's number and keeps the other books' numbers", () 
   assert.equal(savedSeries(cleared.find((item) => item.id === "a")!)[0]?.order, undefined);
   assert.equal(savedSeries(cleared.find((item) => item.id === "b")!)[0]?.order, 2);
   assert.throws(() => applyBookEdits(books, "a", { series: { name: "Poirot", memberIds: ["a"], order: "first" } }), /series number/);
+  const comma = applyBookEdits(books, "a", { series: { name: "Poirot", memberIds: ["a"], order: "1,5" } });
+  assert.equal(savedSeries(comma[0])[0]?.order, 1.5);
+  const dotted = applyBookEdits(books, "a", { series: { name: "Poirot", memberIds: ["a"], order: "1.5" } });
+  assert.equal(savedSeries(dotted[0])[0]?.order, 1.5);
 });
