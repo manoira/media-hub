@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { BookDetails, BookSeries, LibraryBook, OwnedFormat, ReadingFormat, ReadingStatus } from "./books-import";
 
+export type BookSeriesEdit = { id?: string; name: string; memberIds: string[]; order?: number | string | null } | { id: string } | null;
+
 export type BookEdit = {
   title?: string;
   author?: string;
@@ -11,7 +13,7 @@ export type BookEdit = {
   owned?: boolean;
   ownedFormats?: OwnedFormat[];
   formats?: ReadingFormat[];
-  series?: { id?: string; name: string; memberIds: string[]; order?: number | string | null } | { id: string } | null;
+  series?: BookSeriesEdit | BookSeriesEdit[];
 };
 
 const TITLE_MAX = 300;
@@ -328,13 +330,17 @@ export function applyBookEdits(books: LibraryBook[], bookId: string, edit: BookE
     save(working);
   }
   if (edit.series !== undefined) {
-    const currentBook = next.get(bookId)!;
-    if (edit.series === null) save(withSeries(currentBook, []));
-    else if (!("memberIds" in edit.series)) {
-      if (!edit.series.id) throw new BookEditError("Choose a series from this book.");
-      save(removeSeries(currentBook, edit.series.id));
+    const operations = Array.isArray(edit.series) ? edit.series : [edit.series];
+    if (operations.length > 40) throw new BookEditError("A book can belong to at most 20 series.");
+    for (const series of operations) {
+      const currentBook = next.get(bookId)!;
+      if (series === null) save(withSeries(currentBook, []));
+      else if (!("memberIds" in series)) {
+        if (!series.id) throw new BookEditError("Choose a series from this book.");
+        save(removeSeries(currentBook, series.id));
+      }
+      else assignSeries(next, changed, currentBook, series);
     }
-    else assignSeries(next, changed, currentBook, edit.series);
   }
   if (changed.size === 0) save(next.get(bookId)!);
   return [...changed].map((id) => next.get(id)!);

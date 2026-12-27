@@ -68,7 +68,7 @@ export type BookPatch = {
   owned?: boolean;
   ownedFormats?: OwnedFormat[];
   formats?: ReadingFormat[];
-  series?: { id?: string; name: string; memberIds: string[]; order?: number | string | null } | { id: string } | null;
+  series?: { id?: string; name: string; memberIds: string[]; order?: number | string | null } | { id: string } | null | Array<{ id?: string; name: string; memberIds: string[]; order?: number | string | null } | { id: string } | null>;
 };
 
 export const ownedFormatLabels: Record<OwnedFormat, string> = {

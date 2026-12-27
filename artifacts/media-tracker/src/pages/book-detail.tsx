@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "wouter";
-import { BookCover, BookCoverWithStatus, bookAuthor, bookHasCover, bookLibraryKey, ownedFormatLabels, readBookResponse, useUpdateBook, type BookDetailsPatch, type BookSeries, type LibraryBookCard, type OwnedFormat, type ReadingFormat } from "@/components/book-cover";
+import { BookCover, BookCoverWithStatus, bookAuthor, bookHasCover, bookLibraryKey, ownedFormatLabels, readBookResponse, useUpdateBook, type BookDetailsPatch, type BookPatch, type BookSeries, type LibraryBookCard, type OwnedFormat, type ReadingFormat } from "@/components/book-cover";
 import { BookCatalogResults } from "@/components/book-search";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -265,6 +265,13 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
     wasOpen.current = open;
   }, [book, library, open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const keep = (id: string) => id === book.id || library.some((item) => item.id === id && sameAuthor(item.author, draft.author));
+    setSeriesDrafts((current) => current.map((entry) => ({ ...entry, memberIds: entry.memberIds.filter(keep) })));
+    setNewSeriesMembers((current) => current.filter(keep));
+  }, [book.id, draft.author, library, open]);
+
   function setField<K extends keyof EditDraft>(key: K, value: EditDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
     setNotice("");
@@ -310,25 +317,27 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
     }
   }
 
-  async function saveSeries(author: string) {
+  function seriesMembers(ids: string[], author: string) {
+    return [...new Set([book.id, ...ids])].filter((id) => id === book.id || library.some((item) => item.id === id && sameAuthor(item.author, author)));
+  }
+
+  function seriesPatches(author: string) {
     const current = seriesDraftsFromBook(book, library);
     const pending = pendingSeries();
+    const patches: Array<Exclude<BookPatch["series"], readonly unknown[] | null | undefined>> = [];
     for (const entry of pending.filter((item) => item.removed && item.id)) {
-      await update.mutateAsync({ id: book.id, patch: { series: { id: entry.id! } } });
+      patches.push({ id: entry.id! });
     }
     for (const entry of pending.filter((item) => !item.removed)) {
       const name = entry.name.trim();
       const order = normalizedSeriesOrder(entry.order);
-      const memberIds = [...new Set([book.id, ...entry.memberIds])];
+      const memberIds = seriesMembers(entry.memberIds, author);
       const previous = current.find((item) => item.id && item.id === entry.id);
       const sameMembers = previous && previous.memberIds.slice().sort().join("\n") === memberIds.slice().sort().join("\n");
-      const authorChanged = !sameAuthor(author, book.author);
-      if (!authorChanged && previous && previous.name === name && normalizedSeriesOrder(previous.order) === order && sameMembers) continue;
-      await update.mutateAsync({
-        id: book.id,
-        patch: { author, series: entry.id ? { id: entry.id, name, memberIds, order } : { name, memberIds, order } },
-      });
+      if (previous && previous.name === name && normalizedSeriesOrder(previous.order) === order && sameMembers) continue;
+      patches.push(entry.id ? { id: entry.id, name, memberIds, order } : { name, memberIds, order });
     }
+    return patches;
   }
 
   async function save() {
@@ -353,14 +362,18 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
     };
     try {
       validateSeries();
+      if (file) {
+        if (file.size > MAX_COVER_BYTES) throw new Error("Choose an image smaller than 2 MB.");
+        if (file.type && !COVER_TYPES.includes(file.type)) throw new Error("Choose a JPEG, PNG, WebP, or GIF image.");
+      }
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "The book could not be saved.");
       return;
     }
+    const series = seriesPatches(draft.author);
     setSaving(true);
     setNotice("");
     try {
-      await saveSeries(draft.author);
       await update.mutateAsync({
         id: book.id,
         patch: {
@@ -372,6 +385,7 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
           ownedFormats: draft.owned ? draft.ownedFormats : [],
           formats: draft.formats,
           tags: draft.tags,
+          ...(series.length ? { series } : {}),
         },
       });
       await saveCover();
@@ -542,7 +556,7 @@ function SeriesBookPicker({ book, author, library, selected, onSelected, actions
   const term = query.trim().toLocaleLowerCase("sv");
   const choices = library.filter((item) => {
     if (item.id === book.id) return false;
-    if (!selected.includes(item.id) && !sameAuthor(item.author, author)) return false;
+    if (!sameAuthor(item.author, author)) return false;
     return !term || `${item.title} ${bookAuthor(item)}`.toLocaleLowerCase("sv").includes(term);
   }).sort((a, b) => a.title.localeCompare(b.title, "sv"));
   return (

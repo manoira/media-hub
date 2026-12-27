@@ -158,3 +158,34 @@ test("a series stores the book's number and keeps the other books' numbers", () 
   const dotted = applyBookEdits(books, "a", { series: { name: "Poirot", memberIds: ["a"], order: "1.5" } });
   assert.equal(savedSeries(dotted[0])[0]?.order, 1.5);
 });
+
+test("one save can write book fields and several series changes together", () => {
+  const books = [book("a", "One"), book("b", "Two")];
+  const saved = applyBookEdits(books, "a", {
+    title: "New Title",
+    author: "Author",
+    series: [
+      { name: "Alpha", memberIds: ["a", "b"], order: "1,5" },
+      { name: "Beta", memberIds: ["a"], order: "2" },
+    ],
+  });
+  const bookA = saved.find((item) => item.id === "a")!;
+  assert.equal(bookA.title, "New Title");
+  assert.deepEqual(savedSeries(bookA).map((item) => item.name), ["Alpha", "Beta"]);
+  assert.equal(savedSeries(bookA).find((item) => item.name === "Alpha")?.order, 1.5);
+  assert.throws(
+    () => applyBookEdits(books, "a", { title: "New Title", author: "Author", isbns: ["nope"], series: [{ name: "Alpha", memberIds: ["a"] }] }),
+    /ISBN/,
+  );
+});
+
+test("an author-only correction keeps an unchanged series", () => {
+  const books = [
+    { ...book("a", "One"), series: [{ id: "series-keep", name: "Poirot" }] },
+    { ...book("c", "Three"), author: "Other Author", series: [{ id: "series-other", name: "Poirot" }] },
+  ];
+  const [updated] = applyBookEdits(books, "a", { author: "Other Author" });
+  assert.equal(updated.author, "Other Author");
+  assert.equal(savedSeries(updated)[0]?.name, "Poirot");
+  assert.equal(savedSeries(updated)[0]?.id, "series-keep");
+});
