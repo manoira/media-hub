@@ -310,7 +310,7 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
     }
   }
 
-  async function saveSeries() {
+  async function saveSeries(author: string) {
     const current = seriesDraftsFromBook(book, library);
     const pending = pendingSeries();
     for (const entry of pending.filter((item) => item.removed && item.id)) {
@@ -322,10 +322,11 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
       const memberIds = [...new Set([book.id, ...entry.memberIds])];
       const previous = current.find((item) => item.id && item.id === entry.id);
       const sameMembers = previous && previous.memberIds.slice().sort().join("\n") === memberIds.slice().sort().join("\n");
-      if (previous && previous.name === name && normalizedSeriesOrder(previous.order) === order && sameMembers) continue;
+      const authorChanged = !sameAuthor(author, book.author);
+      if (!authorChanged && previous && previous.name === name && normalizedSeriesOrder(previous.order) === order && sameMembers) continue;
       await update.mutateAsync({
         id: book.id,
-        patch: { series: entry.id ? { id: entry.id, name, memberIds, order } : { name, memberIds, order } },
+        patch: { author, series: entry.id ? { id: entry.id, name, memberIds, order } : { name, memberIds, order } },
       });
     }
   }
@@ -359,7 +360,7 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
     setSaving(true);
     setNotice("");
     try {
-      await saveSeries();
+      await saveSeries(draft.author);
       await update.mutateAsync({
         id: book.id,
         patch: {
@@ -459,6 +460,7 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
             <TagEditor tags={draft.tags} library={library} onChange={(tags) => setField("tags", tags)} />
             <SeriesEditor
               book={book}
+              author={draft.author}
               library={library}
               drafts={seriesDrafts}
               onChange={setSeriesDrafts}
@@ -535,12 +537,12 @@ function SeriesCovers({ books }: { books: LibraryBookCard[] }) {
   );
 }
 
-function SeriesBookPicker({ book, library, selected, onSelected, actions }: { book: LibraryBookCard; library: LibraryBookCard[]; selected: string[]; onSelected: (ids: string[]) => void; actions?: ReactNode }) {
+function SeriesBookPicker({ book, author, library, selected, onSelected, actions }: { book: LibraryBookCard; author: string; library: LibraryBookCard[]; selected: string[]; onSelected: (ids: string[]) => void; actions?: ReactNode }) {
   const [query, setQuery] = useState("");
   const term = query.trim().toLocaleLowerCase("sv");
   const choices = library.filter((item) => {
     if (item.id === book.id) return false;
-    if (!selected.includes(item.id) && !sameAuthor(item.author, book.author)) return false;
+    if (!selected.includes(item.id) && !sameAuthor(item.author, author)) return false;
     return !term || `${item.title} ${bookAuthor(item)}`.toLocaleLowerCase("sv").includes(term);
   }).sort((a, b) => a.title.localeCompare(b.title, "sv"));
   return (
@@ -557,16 +559,17 @@ function SeriesBookPicker({ book, library, selected, onSelected, actions }: { bo
       </ul>
       {actions}
       {query.trim().length >= 2 && <BookCatalogResults term={query} delay={400} onAdded={(saved, result) => {
-        if (result.authors.some((author) => sameAuthor(author, book.author))) onSelected([...new Set([...selected, saved.id])]);
+        if (result.authors.some((item) => sameAuthor(item, author))) onSelected([...new Set([...selected, saved.id])]);
       }} />}
     </>
   );
 }
 
 function SeriesEditor({
-  book, library, drafts, onChange, newName, newOrder, newMembers, onNewName, onNewOrder, onNewMembers,
+  book, author, library, drafts, onChange, newName, newOrder, newMembers, onNewName, onNewOrder, onNewMembers,
 }: {
   book: LibraryBookCard;
+  author: string;
   library: LibraryBookCard[];
   drafts: SeriesDraft[];
   onChange: (drafts: SeriesDraft[]) => void;
@@ -605,7 +608,7 @@ function SeriesEditor({
           <Input aria-label="Nummer i serien" inputMode="decimal" value={entry.order} onChange={(event) => updateDraft(entry.key, { order: event.target.value })}
             onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
         </label>
-        <SeriesBookPicker book={book} library={library} selected={entry.memberIds.filter((id) => id !== book.id)}
+        <SeriesBookPicker book={book} author={author} library={library} selected={entry.memberIds.filter((id) => id !== book.id)}
           onSelected={(ids) => updateDraft(entry.key, { memberIds: [book.id, ...ids] })} />
         <Button type="button" variant="outline" onClick={() => updateDraft(entry.key, { removed: true })}>Remove from series</Button>
       </div>)}
@@ -624,7 +627,7 @@ function SeriesEditor({
           <Input aria-label="Nummer i serien" inputMode="decimal" value={newOrder} onChange={(event) => onNewOrder(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
         </label>
-        <SeriesBookPicker book={book} library={library} selected={newMembers} onSelected={onNewMembers} actions={
+        <SeriesBookPicker book={book} author={author} library={library} selected={newMembers} onSelected={onNewMembers} actions={
           <Button type="button" variant="outline" disabled={!newName.trim()} onClick={addSeries}>Add series</Button>
         } />
       </div>

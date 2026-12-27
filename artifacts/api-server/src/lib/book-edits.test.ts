@@ -109,6 +109,28 @@ test("a series only accepts books by the same author", () => {
   assert.throws(() => applyBookEdits([book("a", "One"), other], "a", { series: { name: "Poirot", memberIds: ["a", "c"] } }), /same author/);
 });
 
+test("a series save uses the author that is saved with it", () => {
+  const books = [
+    book("a", "One"),
+    { ...book("b", "Two"), series: [{ id: "series-old", name: "Poirot" }] },
+    { ...book("c", "Three"), author: "Other Author", series: [{ id: "series-new", name: "Poirot" }] },
+    { ...book("d", "Four"), author: "Other Author" },
+  ];
+  assert.throws(
+    () => applyBookEdits(books, "a", { author: "Other Author", series: { name: "Poirot", memberIds: ["a"] } }),
+    /already exists for this author/,
+  );
+  const renamed = applyBookEdits(books, "b", { author: "Other Author", series: { id: "series-old", name: "Marple", memberIds: ["b"] } });
+  assert.equal(renamed.find((item) => item.id === "b")?.author, "Other Author");
+  assert.equal(savedSeries(renamed.find((item) => item.id === "b")!)[0]?.name, "Marple");
+  const joined = applyBookEdits(books, "a", { author: "Other Author", series: { name: "Marple", memberIds: ["a", "d"] } });
+  assert.equal(savedSeries(joined.find((item) => item.id === "a")!)[0]?.name, "Marple");
+  assert.throws(
+    () => applyBookEdits(books, "a", { author: "Other Author", series: { name: "Marple", memberIds: ["a", "b"] } }),
+    /same author/,
+  );
+});
+
 test("an older single series is kept when another series is added", () => {
   const legacy = { ...book("a", "One"), series: { id: "series-old", name: "Old" } };
   const updated = applyBookEdits([legacy, book("b", "Two")], "a", { series: { name: "New", memberIds: ["a"] } });
