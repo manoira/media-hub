@@ -150,6 +150,14 @@ function bookSeries(book: { series?: BookSeries | BookSeries[] | null }) {
   return list.filter((item) => item.id && item.name).sort((a, b) => a.name.localeCompare(b.name, "sv"));
 }
 
+function seriesOrderText(order: number | null | undefined) {
+  return order == null ? "" : String(order);
+}
+
+function seriesLabel(entry: BookSeries) {
+  return entry.order == null ? entry.name : `${entry.name} · ${entry.order}`;
+}
+
 type EditDraft = {
   title: string;
   author: string;
@@ -177,6 +185,7 @@ type SeriesDraft = {
   key: string;
   id?: string;
   name: string;
+  order: string;
   memberIds: string[];
   removed?: boolean;
 };
@@ -186,6 +195,7 @@ function seriesDraftsFromBook(book: LibraryBookCard, library: LibraryBookCard[])
     key: entry.id,
     id: entry.id,
     name: entry.name,
+    order: seriesOrderText(entry.order),
     memberIds: library.filter((item) => bookSeries(item).some((series) => series.id === entry.id)).map((item) => item.id),
   }));
 }
@@ -221,6 +231,9 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
   const update = useUpdateBook();
   const [draft, setDraft] = useState(() => draftFromBook(book));
   const [seriesDrafts, setSeriesDrafts] = useState(() => seriesDraftsFromBook(book, library));
+  const [newSeriesName, setNewSeriesName] = useState("");
+  const [newSeriesOrder, setNewSeriesOrder] = useState("");
+  const [newSeriesMembers, setNewSeriesMembers] = useState<string[]>([]);
   const [file, setFile] = useState<File>();
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
@@ -230,6 +243,9 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
     if (open && !wasOpen.current) {
       setDraft(draftFromBook(book));
       setSeriesDrafts(seriesDraftsFromBook(book, library));
+      setNewSeriesName("");
+      setNewSeriesOrder("");
+      setNewSeriesMembers([]);
       setFile(undefined);
       setNotice("");
       if (fileInput.current) fileInput.current.value = "";
@@ -263,19 +279,28 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
 
   async function saveSeries() {
     const current = seriesDraftsFromBook(book, library);
-    for (const entry of seriesDrafts.filter((item) => item.removed && item.id)) {
+    const pending = [...seriesDrafts];
+    if (newSeriesName.trim()) {
+      pending.push({
+        key: "new-pending",
+        name: newSeriesName.trim(),
+        order: newSeriesOrder.trim(),
+        memberIds: [book.id, ...newSeriesMembers],
+      });
+    }
+    for (const entry of pending.filter((item) => item.removed && item.id)) {
       await update.mutateAsync({ id: book.id, patch: { series: { id: entry.id! } } });
     }
-    for (const entry of seriesDrafts.filter((item) => !item.removed)) {
+    for (const entry of pending.filter((item) => !item.removed)) {
       const name = entry.name.trim();
       if (!name) throw new Error("Enter a series name of 1–80 characters.");
       const memberIds = [...new Set([book.id, ...entry.memberIds])];
       const previous = current.find((item) => item.id && item.id === entry.id);
       const sameMembers = previous && previous.memberIds.slice().sort().join("\n") === memberIds.slice().sort().join("\n");
-      if (previous && previous.name === name && sameMembers) continue;
+      if (previous && previous.name === name && previous.order === entry.order.trim() && sameMembers) continue;
       await update.mutateAsync({
         id: book.id,
-        patch: { series: entry.id ? { id: entry.id, name, memberIds } : { name, memberIds } },
+        patch: { series: entry.id ? { id: entry.id, name, memberIds, order: entry.order.trim() } : { name, memberIds, order: entry.order.trim() } },
       });
     }
   }
@@ -401,7 +426,18 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
               </div>
             </fieldset>
             <TagEditor tags={draft.tags} library={library} onChange={(tags) => setField("tags", tags)} />
-            <SeriesEditor book={book} library={library} drafts={seriesDrafts} onChange={setSeriesDrafts} />
+            <SeriesEditor
+              book={book}
+              library={library}
+              drafts={seriesDrafts}
+              onChange={setSeriesDrafts}
+              newName={newSeriesName}
+              newOrder={newSeriesOrder}
+              newMembers={newSeriesMembers}
+              onNewName={setNewSeriesName}
+              onNewOrder={setNewSeriesOrder}
+              onNewMembers={setNewSeriesMembers}
+            />
             <fieldset className="space-y-3 rounded-xl border p-3">
               <legend className="px-1 text-sm font-medium">{bookHasCover(book) ? "Replace cover" : "Add cover"}</legend>
               <label className="block space-y-1 text-sm font-medium">
@@ -496,59 +532,69 @@ function SeriesBookPicker({ book, library, selected, onSelected, actions }: { bo
   );
 }
 
-function SeriesEditor({ book, library, drafts, onChange }: { book: LibraryBookCard; library: LibraryBookCard[]; drafts: SeriesDraft[]; onChange: (drafts: SeriesDraft[]) => void }) {
-  const [name, setName] = useState("");
-  const [selected, setSelected] = useState<string[]>([]);
-  const [editingKey, setEditingKey] = useState<string | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editSelected, setEditSelected] = useState<string[]>([]);
+function SeriesEditor({
+  book, library, drafts, onChange, newName, newOrder, newMembers, onNewName, onNewOrder, onNewMembers,
+}: {
+  book: LibraryBookCard;
+  library: LibraryBookCard[];
+  drafts: SeriesDraft[];
+  onChange: (drafts: SeriesDraft[]) => void;
+  newName: string;
+  newOrder: string;
+  newMembers: string[];
+  onNewName: (value: string) => void;
+  onNewOrder: (value: string) => void;
+  onNewMembers: (ids: string[]) => void;
+}) {
   const visible = drafts.filter((entry) => !entry.removed);
+
+  function updateDraft(key: string, patch: Partial<SeriesDraft>) {
+    onChange(drafts.map((item) => item.key === key ? { ...item, ...patch } : item));
+  }
+
+  function addSeries() {
+    if (!newName.trim()) return;
+    onChange([...drafts, { key: `new-${Date.now()}`, name: newName.trim(), order: newOrder.trim(), memberIds: [book.id, ...newMembers] }]);
+    onNewName("");
+    onNewOrder("");
+    onNewMembers([]);
+  }
 
   return (
     <section className="space-y-6">
-      {visible.map((entry) => <div key={entry.key} className="space-y-3">
-        <h2 className="text-sm font-medium">Serie: {entry.name}</h2>
-        {editingKey === entry.key ? <div className="space-y-3">
-          <label className="block space-y-1 text-sm font-medium">
-            <span>Serienamn</span>
-            <Input value={editName} onChange={(event) => setEditName(event.target.value)}
-              onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
-          </label>
-          <SeriesBookPicker book={book} library={library} selected={editSelected} onSelected={setEditSelected} actions={<div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled={!editName.trim()} onClick={() => {
-              onChange(drafts.map((item) => item.key === entry.key ? { ...item, name: editName.trim(), memberIds: [book.id, ...editSelected] } : item));
-              setEditingKey(null);
-            }}>Save series</Button>
-            <Button type="button" variant="outline" onClick={() => setEditingKey(null)}>Cancel</Button>
-          </div>} />
-        </div> : <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={() => {
-            setEditingKey(entry.key);
-            setEditName(entry.name);
-            setEditSelected(entry.memberIds.filter((id) => id !== book.id));
-          }}>Edit</Button>
-          <Button type="button" variant="outline" onClick={() => onChange(drafts.map((item) => item.key === entry.key ? { ...item, removed: true } : item))}>Remove from series</Button>
-        </div>}
+      <h2 className="text-sm font-medium">Serie</h2>
+      {visible.map((entry) => <div key={entry.key} className="space-y-3 rounded-xl border p-3">
+        <label className="block space-y-1 text-sm font-medium">
+          <span>Serienamn</span>
+          <Input aria-label="Serienamn" value={entry.name} onChange={(event) => updateDraft(entry.key, { name: event.target.value })}
+            onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
+        </label>
+        <label className="block space-y-1 text-sm font-medium">
+          <span>Nummer i serien</span>
+          <Input aria-label="Nummer i serien" inputMode="decimal" value={entry.order} onChange={(event) => updateDraft(entry.key, { order: event.target.value })}
+            onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
+        </label>
+        <SeriesBookPicker book={book} library={library} selected={entry.memberIds.filter((id) => id !== book.id)}
+          onSelected={(ids) => updateDraft(entry.key, { memberIds: [book.id, ...ids] })} />
+        <Button type="button" variant="outline" onClick={() => updateDraft(entry.key, { removed: true })}>Remove from series</Button>
       </div>)}
       <div className="space-y-3">
         <label className="block space-y-1 text-sm font-medium">
           <span>Koppla till en serie</span>
-          <Input aria-label="Serienamn" value={name} onChange={(event) => setName(event.target.value)}
+          <Input aria-label="Serienamn" value={newName} onChange={(event) => onNewName(event.target.value)}
             onKeyDown={(event) => {
               if (event.key !== "Enter") return;
               event.preventDefault();
-              if (!name.trim()) return;
-              onChange([...drafts, { key: `new-${Date.now()}`, name: name.trim(), memberIds: [book.id, ...selected] }]);
-              setName("");
-              setSelected([]);
+              addSeries();
             }} />
         </label>
-        <SeriesBookPicker book={book} library={library} selected={selected} onSelected={setSelected} actions={
-          <Button type="button" variant="outline" disabled={!name.trim()} onClick={() => {
-            onChange([...drafts, { key: `new-${Date.now()}`, name: name.trim(), memberIds: [book.id, ...selected] }]);
-            setName("");
-            setSelected([]);
-          }}>Save series</Button>
+        <label className="block space-y-1 text-sm font-medium">
+          <span>Nummer i serien</span>
+          <Input aria-label="Nummer i serien" inputMode="decimal" value={newOrder} onChange={(event) => onNewOrder(event.target.value)}
+            onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
+        </label>
+        <SeriesBookPicker book={book} library={library} selected={newMembers} onSelected={onNewMembers} actions={
+          <Button type="button" variant="outline" disabled={!newName.trim()} onClick={addSeries}>Add series</Button>
         } />
       </div>
     </section>
@@ -635,7 +681,7 @@ export function BookDetailPage() {
           {details?.subtitle && <DetailRow label="Subtitle">{details.subtitle}</DetailRow>}
           {editionTitle && <DetailRow label="Edition">{editionTitle}</DetailRow>}
           {authorLine && <DetailRow label="Authors">{authorLine}</DetailRow>}
-          {bookSeries(book).length > 0 && <DetailRow label="Series">{bookSeries(book).map((entry) => entry.name).join(", ")}</DetailRow>}
+          <DetailRow label="Serie">{bookSeries(book).length > 0 ? bookSeries(book).map(seriesLabel).join(", ") : "—"}</DetailRow>
           {publishers && <DetailRow label="Publisher">{publishers}</DetailRow>}
           {(published || details?.year) && <DetailRow label="Published">{published || details?.year}</DetailRow>}
           {details?.pages && <DetailRow label="Pages">{details.pages}</DetailRow>}
@@ -652,8 +698,15 @@ export function BookDetailPage() {
       </section>
       {bookSeries(book).length > 0 && <section className="space-y-8">
         {bookSeries(book).map((entry) => <div key={entry.id} className="space-y-3">
-          <h2 className="text-sm font-medium">Serie: {entry.name}</h2>
-          <SeriesCovers books={(library.data ?? []).filter((item) => bookSeries(item).some((series) => series.id === entry.id))} />
+          <h2 className="text-sm font-medium">Serie: {seriesLabel(entry)}</h2>
+          <SeriesCovers books={(library.data ?? []).filter((item) => bookSeries(item).some((series) => series.id === entry.id)).sort((a, b) => {
+            const orderA = bookSeries(a).find((series) => series.id === entry.id)?.order;
+            const orderB = bookSeries(b).find((series) => series.id === entry.id)?.order;
+            if (orderA != null && orderB != null && orderA !== orderB) return orderA - orderB;
+            if (orderA != null && orderB == null) return -1;
+            if (orderA == null && orderB != null) return 1;
+            return a.title.localeCompare(b.title, "sv");
+          })} />
         </div>)}
       </section>}
     </article>

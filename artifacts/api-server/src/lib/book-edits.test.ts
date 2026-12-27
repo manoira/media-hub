@@ -114,3 +114,21 @@ test("an older single series is kept when another series is added", () => {
   const updated = applyBookEdits([legacy, book("b", "Two")], "a", { series: { name: "New", memberIds: ["a"] } });
   assert.deepEqual(savedSeries(updated[0]).map((item) => item.name), ["New", "Old"]);
 });
+
+test("a series stores the book's number and keeps the other books' numbers", () => {
+  const books = [book("a", "One"), book("b", "Two")];
+  const first = applyBookEdits(books, "a", { series: { name: "Hercule Poirot", memberIds: ["a", "b"], order: 1 } });
+  const series = savedSeries(first.find((item) => item.id === "a")!)[0]!;
+  assert.equal(series.order, 1);
+  const numbered = applyBookEdits(libraryAfter(books, first), "b", { series: { id: series.id, name: "Hercule Poirot", memberIds: ["a", "b"], order: "2" } });
+  assert.equal(savedSeries(numbered.find((item) => item.id === "a")!)[0]?.order, 1);
+  assert.equal(savedSeries(numbered.find((item) => item.id === "b")!)[0]?.order, 2);
+  const renamed = applyBookEdits(libraryAfter(libraryAfter(books, first), numbered), "a", { series: { id: series.id, name: "Poirot", memberIds: ["a", "b"] } });
+  assert.equal(savedSeries(renamed.find((item) => item.id === "a")!)[0]?.name, "Poirot");
+  assert.equal(savedSeries(renamed.find((item) => item.id === "a")!)[0]?.order, 1);
+  assert.equal(savedSeries(renamed.find((item) => item.id === "b")!)[0]?.order, 2);
+  const cleared = applyBookEdits(libraryAfter(libraryAfter(libraryAfter(books, first), numbered), renamed), "a", { series: { id: series.id, name: "Poirot", memberIds: ["a", "b"], order: "" } });
+  assert.equal(savedSeries(cleared.find((item) => item.id === "a")!)[0]?.order, undefined);
+  assert.equal(savedSeries(cleared.find((item) => item.id === "b")!)[0]?.order, 2);
+  assert.throws(() => applyBookEdits(books, "a", { series: { name: "Poirot", memberIds: ["a"], order: "first" } }), /series number/);
+});

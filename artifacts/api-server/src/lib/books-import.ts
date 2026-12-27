@@ -4,7 +4,7 @@ import { deduplicateVerifiedBooks } from "./book-deduplication";
 export type ReadingStatus = "want-to-read" | "reading" | "read";
 export type ReadingFormat = "physical" | "digital" | "audio";
 export type OwnedFormat = "hardcover" | "trade" | "pocket";
-export type BookSeries = { id: string; name: string };
+export type BookSeries = { id: string; name: string; order?: number | null };
 export type SourceRow = Record<string, string>;
 export type BookDetails = {
   subtitle?: string;

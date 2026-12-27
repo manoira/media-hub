@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 export type ReadingStatus = "want-to-read" | "reading" | "read";
 export type ReadingFormat = "physical" | "digital" | "audio";
 export type OwnedFormat = "hardcover" | "trade" | "pocket";
-export type BookSeries = { id: string; name: string };
+export type BookSeries = { id: string; name: string; order?: number | null };
 
 export type BookDetails = {
   coverUrl: string | null;
@@ -68,7 +68,7 @@ export type BookPatch = {
   owned?: boolean;
   ownedFormats?: OwnedFormat[];
   formats?: ReadingFormat[];
-  series?: { id?: string; name: string; memberIds: string[] } | { id: string } | null;
+  series?: { id?: string; name: string; memberIds: string[]; order?: number | string | null } | { id: string } | null;
 };
 
 export const ownedFormatLabels: Record<OwnedFormat, string> = {
