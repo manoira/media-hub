@@ -172,6 +172,10 @@ function sameAuthor(a: string, b: string) {
   return a.trim().toLocaleLowerCase("sv-SE") === b.trim().toLocaleLowerCase("sv-SE");
 }
 
+function writtenBy(book: LibraryBook, author: string) {
+  return [book.author, ...(book.details?.authors ?? []), ...(book.openLibraryWork?.authors ?? [])].some((name) => sameAuthor(name, author));
+}
+
 function sameSeriesName(a: string, b: string) {
   return a.trim().toLocaleLowerCase("sv-SE") === b.trim().toLocaleLowerCase("sv-SE");
 }
@@ -255,7 +259,7 @@ function assignSeries(books: Map<string, LibraryBook>, changed: Set<string>, cur
   for (const memberId of memberIds) {
     const member = books.get(memberId)!;
     const already = readSeries(member).some((item) => item.id === id);
-    if (!already && !sameAuthor(member.author, current.author)) throw new BookEditError("Choose books by the same author.");
+    if (!already && !writtenBy(member, current.author)) throw new BookEditError("Choose books by the same author.");
     if (!already && readSeries(member).length >= 20) throw new BookEditError("A book can belong to at most 20 series.");
   }
   for (const book of books.values()) {

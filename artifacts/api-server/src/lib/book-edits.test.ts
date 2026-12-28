@@ -179,6 +179,30 @@ test("one save can write book fields and several series changes together", () =>
   );
 });
 
+test("a series can include a catalog book whose stored author is a joined multi-author name", () => {
+  const catalog: LibraryBook = {
+    ...book("b", "Two"),
+    author: "Author, Coauthor",
+    openLibraryWork: { workId: "OL1W", title: "Two", authors: ["Author", "Coauthor"], year: null, coverUrl: null },
+  };
+  const saved = applyBookEdits([book("a", "One"), catalog], "a", { series: { name: "Shared", memberIds: ["a", "b"] } });
+  assert.equal(savedSeries(saved.find((item) => item.id === "b")!)[0]?.name, "Shared");
+  const surnameFirst = { ...book("c", "Three"), author: "Lindgren, Torgny" };
+  assert.throws(
+    () => applyBookEdits([{ ...book("a", "One"), author: "Lindgren, Astrid" }, surnameFirst], "a", { series: { name: "Saga", memberIds: ["a", "c"] } }),
+    /same author/,
+  );
+});
+
+test("an already linked series member stays when the author no longer matches", () => {
+  const books = [
+    { ...book("a", "One"), series: [{ id: "series-keep", name: "Poirot" }] },
+    { ...book("b", "Two"), author: "Someone Else", series: [{ id: "series-keep", name: "Poirot" }] },
+  ];
+  const saved = applyBookEdits(books, "a", { series: { id: "series-keep", name: "Poirot", memberIds: ["a", "b"] } });
+  assert.equal(savedSeries(saved.find((item) => item.id === "b")!)[0]?.id, "series-keep");
+});
+
 test("an author-only correction keeps an unchanged series", () => {
   const books = [
     { ...book("a", "One"), series: [{ id: "series-keep", name: "Poirot" }] },

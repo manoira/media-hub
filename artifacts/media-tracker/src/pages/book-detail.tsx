@@ -267,10 +267,18 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
 
   useEffect(() => {
     if (!open) return;
-    const keep = (id: string) => id === book.id || library.some((item) => item.id === id && sameAuthor(item.author, draft.author));
-    setSeriesDrafts((current) => current.map((entry) => ({ ...entry, memberIds: entry.memberIds.filter(keep) })));
-    setNewSeriesMembers((current) => current.filter(keep));
-  }, [book.id, draft.author, library, open]);
+    const linked = (seriesId: string | undefined, id: string) => Boolean(seriesId) && library.some((item) => item.id === id && bookSeries(item).some((series) => series.id === seriesId));
+    const keepNew = (id: string) => {
+      if (id === book.id) return true;
+      const item = library.find((entry) => entry.id === id);
+      return !item || writtenBy(item, draft.author);
+    };
+    setSeriesDrafts((current) => current.map((entry) => ({
+      ...entry,
+      memberIds: entry.memberIds.filter((id) => linked(entry.id, id) || keepNew(id)),
+    })));
+    setNewSeriesMembers((current) => current.filter(keepNew));
+  }, [book, draft.author, library, open]);
 
   function setField<K extends keyof EditDraft>(key: K, value: EditDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -317,8 +325,13 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
     }
   }
 
-  function seriesMembers(ids: string[], author: string) {
-    return [...new Set([book.id, ...ids])].filter((id) => id === book.id || library.some((item) => item.id === id && sameAuthor(item.author, author)));
+  function seriesMembers(ids: string[], author: string, seriesId?: string) {
+    return [...new Set([book.id, ...ids])].filter((id) => {
+      if (id === book.id) return true;
+      if (seriesId && library.some((item) => item.id === id && bookSeries(item).some((series) => series.id === seriesId))) return true;
+      const item = library.find((entry) => entry.id === id);
+      return !item || writtenBy(item, author);
+    });
   }
 
   function seriesPatches(author: string) {
@@ -331,7 +344,7 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
     for (const entry of pending.filter((item) => !item.removed)) {
       const name = entry.name.trim();
       const order = normalizedSeriesOrder(entry.order);
-      const memberIds = seriesMembers(entry.memberIds, author);
+      const memberIds = seriesMembers(entry.memberIds, author, entry.id);
       const previous = current.find((item) => item.id && item.id === entry.id);
       const sameMembers = previous && previous.memberIds.slice().sort().join("\n") === memberIds.slice().sort().join("\n");
       if (previous && previous.name === name && normalizedSeriesOrder(previous.order) === order && sameMembers) continue;
@@ -536,6 +549,10 @@ function sameAuthor(a: string, b: string) {
   return a.trim().toLocaleLowerCase("sv") === b.trim().toLocaleLowerCase("sv");
 }
 
+function writtenBy(book: LibraryBookCard, author: string) {
+  return [book.author, ...(book.openLibrary?.authors ?? [])].some((name) => sameAuthor(name, author));
+}
+
 function SeriesCovers({ books }: { books: LibraryBookCard[] }) {
   const [, setLocation] = useLocation();
   return (
@@ -556,7 +573,7 @@ function SeriesBookPicker({ book, author, library, selected, onSelected, actions
   const term = query.trim().toLocaleLowerCase("sv");
   const choices = library.filter((item) => {
     if (item.id === book.id) return false;
-    if (!sameAuthor(item.author, author)) return false;
+    if (!selected.includes(item.id) && !writtenBy(item, author)) return false;
     return !term || `${item.title} ${bookAuthor(item)}`.toLocaleLowerCase("sv").includes(term);
   }).sort((a, b) => a.title.localeCompare(b.title, "sv"));
   return (
