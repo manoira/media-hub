@@ -168,16 +168,8 @@ function cleanOwnedFormats(value: OwnedFormat[]): OwnedFormat[] {
   return OWNED_FORMATS.filter((format) => value.includes(format));
 }
 
-function sameAuthor(a: string, b: string) {
-  return a.trim().toLocaleLowerCase("sv-SE") === b.trim().toLocaleLowerCase("sv-SE");
-}
-
 export function seriesAuthors(book: LibraryBook): string[] {
   return [book.author, ...(book.details?.authors ?? []), ...(book.openLibraryWork?.authors ?? [])].filter((name) => name.trim());
-}
-
-function writtenBy(book: LibraryBook, author: string) {
-  return seriesAuthors(book).some((name) => sameAuthor(name, author));
 }
 
 function sameSeriesName(a: string, b: string) {
@@ -248,22 +240,22 @@ function assignSeries(books: Map<string, LibraryBook>, changed: Set<string>, cur
   if (!memberIds.includes(current.id)) memberIds.push(current.id);
   if (memberIds.length > 100) throw new BookEditError("A series can include at most 100 books.");
   if (memberIds.some((id) => !books.has(id))) throw new BookEditError("Choose books from your library.");
-  const authorSeries = new Map<string, BookSeries>();
+  const librarySeries = new Map<string, BookSeries>();
   for (const book of books.values()) {
-    if (!sameAuthor(book.author, current.author)) continue;
-    for (const item of readSeries(book)) authorSeries.set(item.id, item);
+    for (const item of readSeries(book)) librarySeries.set(item.id, item);
   }
   const id = series.id?.trim() || `series-${randomUUID()}`;
-  if (series.id && !authorSeries.has(id) && ![...books.values()].some((book) => readSeries(book).some((item) => item.id === id))) {
+  if (series.id && !librarySeries.has(id)) {
     throw new BookEditError("Choose a series from this book.");
   }
-  if ([...authorSeries.values()].some((item) => item.id !== id && sameSeriesName(item.name, name))) {
-    throw new BookEditError("A series with that name already exists for this author.");
+  const currentName = librarySeries.get(id)?.name;
+  const keepingOwnName = Boolean(currentName && sameSeriesName(currentName, name));
+  if (!keepingOwnName && [...librarySeries.values()].some((item) => item.id !== id && sameSeriesName(item.name, name))) {
+    throw new BookEditError("A series with that name already exists.");
   }
   for (const memberId of memberIds) {
     const member = books.get(memberId)!;
     const already = readSeries(member).some((item) => item.id === id);
-    if (!already && !writtenBy(member, current.author)) throw new BookEditError("Choose books by the same author.");
     if (!already && readSeries(member).length >= 20) throw new BookEditError("A book can belong to at most 20 series.");
   }
   for (const book of books.values()) {

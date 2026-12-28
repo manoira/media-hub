@@ -104,9 +104,16 @@ test("one author can have several series and a book keeps the ones that remain",
   assert.equal(third.find((item) => item.id === "c"), undefined);
 });
 
-test("a series only accepts books by the same author", () => {
+test("a series name is unique across the library", () => {
   const other = { ...book("c", "Three"), author: "Someone Else" };
-  assert.throws(() => applyBookEdits([book("a", "One"), other], "a", { series: { name: "Poirot", memberIds: ["a", "c"] } }), /same author/);
+  const first = applyBookEdits([book("a", "One"), other], "a", { series: { name: "Poirot", memberIds: ["a"] } });
+  const series = savedSeries(first.find((item) => item.id === "a")!)[0]!;
+  assert.throws(
+    () => applyBookEdits(libraryAfter([book("a", "One"), other], first), "c", { series: { name: "Poirot", memberIds: ["c"] } }),
+    /already exists/,
+  );
+  const joined = applyBookEdits(libraryAfter([book("a", "One"), other], first), "c", { series: { id: series.id, name: "Poirot", memberIds: ["a", "c"] } });
+  assert.equal(savedSeries(joined.find((item) => item.id === "c")!)[0]?.id, series.id);
 });
 
 test("a series save uses the author that is saved with it", () => {
@@ -118,17 +125,15 @@ test("a series save uses the author that is saved with it", () => {
   ];
   assert.throws(
     () => applyBookEdits(books, "a", { author: "Other Author", series: { name: "Poirot", memberIds: ["a"] } }),
-    /already exists for this author/,
+    /already exists/,
   );
   const renamed = applyBookEdits(books, "b", { author: "Other Author", series: { id: "series-old", name: "Marple", memberIds: ["b"] } });
   assert.equal(renamed.find((item) => item.id === "b")?.author, "Other Author");
   assert.equal(savedSeries(renamed.find((item) => item.id === "b")!)[0]?.name, "Marple");
   const joined = applyBookEdits(books, "a", { author: "Other Author", series: { name: "Marple", memberIds: ["a", "d"] } });
   assert.equal(savedSeries(joined.find((item) => item.id === "a")!)[0]?.name, "Marple");
-  assert.throws(
-    () => applyBookEdits(books, "a", { author: "Other Author", series: { name: "Marple", memberIds: ["a", "b"] } }),
-    /same author/,
-  );
+  const mixed = applyBookEdits(books, "a", { author: "Other Author", series: { name: "Marple", memberIds: ["a", "b"] } });
+  assert.equal(savedSeries(mixed.find((item) => item.id === "b")!)[0]?.name, "Marple");
 });
 
 test("an older single series is kept when another series is added", () => {
@@ -188,10 +193,8 @@ test("a series can include a catalog book whose stored author is a joined multi-
   const saved = applyBookEdits([book("a", "One"), catalog], "a", { series: { name: "Shared", memberIds: ["a", "b"] } });
   assert.equal(savedSeries(saved.find((item) => item.id === "b")!)[0]?.name, "Shared");
   const surnameFirst = { ...book("c", "Three"), author: "Lindgren, Torgny" };
-  assert.throws(
-    () => applyBookEdits([{ ...book("a", "One"), author: "Lindgren, Astrid" }, surnameFirst], "a", { series: { name: "Saga", memberIds: ["a", "c"] } }),
-    /same author/,
-  );
+  const surnames = applyBookEdits([{ ...book("a", "One"), author: "Lindgren, Astrid" }, surnameFirst], "a", { series: { name: "Saga", memberIds: ["a", "c"] } });
+  assert.equal(savedSeries(surnames.find((item) => item.id === "c")!)[0]?.name, "Saga");
 });
 
 test("series authors are the stored author, saved authors, and catalog authors that the same-author check uses", () => {
@@ -205,7 +208,8 @@ test("series authors are the stored author, saved authors, and catalog authors t
   assert.deepEqual(seriesAuthors({ ...book("c", "Three"), author: "" }), []);
   const plain = { ...book("d", "Four"), author: "Someone Else" };
   assert.ok(!seriesAuthors(plain).includes("Author"));
-  assert.throws(() => applyBookEdits([book("a", "One"), plain], "a", { series: { name: "Saga", memberIds: ["a", "d"] } }), /same author/);
+  const mixedAuthors = applyBookEdits([book("a", "One"), plain], "a", { series: { name: "Saga", memberIds: ["a", "d"] } });
+  assert.equal(savedSeries(mixedAuthors.find((item) => item.id === "d")!)[0]?.name, "Saga");
 });
 
 test("an already linked series member stays when the author no longer matches", () => {

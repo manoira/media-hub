@@ -180,6 +180,21 @@ export function sortLibraryBooks(books: LibraryBookCard[], sortBy: BookSortBy): 
   return sorted;
 }
 
+export function authorKey(author: string) {
+  return author.trim().replace(/\s+/g, " ").toLocaleLowerCase("sv");
+}
+
+export function authorBooksHref(author: string) {
+  return `/books?${new URLSearchParams({ author: author.trim() })}`;
+}
+
+export function bookHasAuthor(book: LibraryBookCard, author: string) {
+  const key = authorKey(author);
+  if (!key) return false;
+  if (authorKey(bookAuthor(book)) === key) return true;
+  return (book.seriesAuthors ?? []).some((name) => authorKey(name) === key);
+}
+
 export function libraryTagOptions(books: LibraryBookCard[]): { value: string; label: string }[] {
   const tags = new Map<string, string>();
   for (const book of books) {

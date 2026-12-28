@@ -140,23 +140,23 @@ export function MediaCard({
         )}
       </div>
 
-      <Link href={detailHref} className={cn("block", isDense ? "px-0.5" : "px-1")}>
-        <h3
-          className={cn(
-            "leading-tight line-clamp-1 transition-colors group-hover:text-primary",
-            isDense ? "text-[11px] font-medium" : isTracking ? "text-sm font-bold" : "text-sm font-semibold",
-          )}
-        >
-          {item.title}
-        </h3>
-        {!isDense && (
+      {!isDense && (
+        <Link href={detailHref} className="block px-1">
+          <h3
+            className={cn(
+              "leading-tight line-clamp-1 transition-colors group-hover:text-primary",
+              isTracking ? "text-sm font-bold" : "text-sm font-semibold",
+            )}
+          >
+            {item.title}
+          </h3>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {item.releaseDate ? new Date(item.releaseDate).getFullYear() : "TBA"} •{" "}
             {item.mediaType === "movie" ? "Movie" : "TV"}
           </p>
-        )}
-        {!isDense && showProgress && item.mediaType === "tv" && <TvProgressBar tmdbId={item.tmdbId} />}
-      </Link>
+          {showProgress && item.mediaType === "tv" && <TvProgressBar tmdbId={item.tmdbId} />}
+        </Link>
+      )}
     </div>
   );
 }

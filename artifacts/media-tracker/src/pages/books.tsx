@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { Search, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,8 @@ import { BookCover, BookCoverWithStatus, bookAuthor, bookLibraryKey, ownedFormat
 import { useListViewMode } from "@/hooks/use-list-view-mode";
 import {
   BOOK_SORT_OPTIONS,
+  authorBooksHref,
+  bookHasAuthor,
   decodeBookYearRange,
   defaultBookFilters,
   encodeBookYearRange,
@@ -80,7 +82,7 @@ function BookListRow({
           <Badge className="text-[10px]">{readingStatusLabels[book.status]}</Badge>
           {book.owned ? <span className="text-[10px] font-medium text-amber-500">On shelf</span> : null}
         </div>
-        {bookAuthor(book) && <p className="truncate text-xs text-muted-foreground">{bookAuthor(book)}</p>}
+        {bookAuthor(book) && <Link href={authorBooksHref(bookAuthor(book))} className="truncate text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={(event) => event.stopPropagation()}>{bookAuthor(book)}</Link>}
         {shelf && (book.ownedFormats ?? []).length > 0 && <p className="text-xs font-medium">{(book.ownedFormats ?? []).map((format) => ownedFormatLabels[format]).join(", ")}</p>}
         {shelf && book.tags.length > 0 && <details className="text-xs text-muted-foreground">
           <summary className="cursor-pointer">Tags ({book.tags.length})</summary>
@@ -122,7 +124,7 @@ function BookGridCard({
       </BookCoverWithStatus>
       {!dense && <div className="space-y-2 p-3 sm:p-4">
         <h2 className="break-words text-sm font-semibold leading-snug">{book.title}</h2>
-        {bookAuthor(book) && <p className="text-xs text-muted-foreground">{bookAuthor(book)}</p>}
+        {bookAuthor(book) && <Link href={authorBooksHref(bookAuthor(book))} className="text-xs text-muted-foreground hover:text-foreground hover:underline">{bookAuthor(book)}</Link>}
         {shelf && (book.ownedFormats ?? []).length > 0 && <p className="text-xs font-medium">{(book.ownedFormats ?? []).map((format) => ownedFormatLabels[format]).join(", ")}</p>}
         {shelf && book.tags.length > 0 && <details className="text-xs text-muted-foreground">
           <summary className="cursor-pointer">Tags ({book.tags.length})</summary>
@@ -144,6 +146,8 @@ export function BooksPage({ view }: { view: "tracking" | "lists" | "shelf" }) {
   const [goodreadsFile, setGoodreadsFile] = useState<File>();
   const [storytelFile, setStorytelFile] = useState<File>();
   const [, setLocation] = useLocation();
+  const search = useSearch();
+  const authorFilter = new URLSearchParams(search).get("author")?.trim() ?? "";
   const queryClient = useQueryClient();
   const removeBook = useRemoveBook();
   const { viewMode, setViewMode } = useListViewMode();
@@ -185,6 +189,7 @@ export function BooksPage({ view }: { view: "tracking" | "lists" | "shelf" }) {
   const filtered = sortLibraryBooks(
     filterLibraryBooks(books, activeFilters).filter((book) => {
       if (view === "shelf" && !book.owned) return false;
+      if (authorFilter && !bookHasAuthor(book, authorFilter)) return false;
       return matchesBookSearch(book, query);
     }),
     sortBy,
@@ -194,6 +199,9 @@ export function BooksPage({ view }: { view: "tracking" | "lists" | "shelf" }) {
   const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const filtersActive = hasActiveBookFilters(activeFilters);
   const currentSort = BOOK_SORT_OPTIONS.find((opt) => opt.value === sortBy) ?? BOOK_SORT_OPTIONS[0];
+  useEffect(() => {
+    setPage(1);
+  }, [authorFilter]);
 
   function patchFilters(patch: Partial<BookFilterState>) {
     setBookFilters((current) => ({ ...current, ...patch }));
@@ -280,6 +288,11 @@ export function BooksPage({ view }: { view: "tracking" | "lists" | "shelf" }) {
           </div>}
           <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-border/60 bg-card/40 p-4">
             <span className="text-xs font-medium text-muted-foreground" aria-live="polite">{filtered.length} books</span>
+            {authorFilter && <button type="button" className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs" onClick={() => setLocation(view === "shelf" ? "/books/shelf" : "/books")}>
+              {authorFilter}
+              <X aria-hidden="true" className="size-3" />
+              <span className="sr-only">Clear author filter</span>
+            </button>}
             <div className="relative min-w-[220px] flex-1">
               <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input aria-label="Search books" className="h-8 border-border/40 bg-muted/30 pl-9 pr-8 text-xs" placeholder="Search"
@@ -334,7 +347,7 @@ export function BooksPage({ view }: { view: "tracking" | "lists" | "shelf" }) {
           {library.isSuccess && <>
             {filtered.length === 0 ? <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
               {view === "shelf" && books.every((book) => !book.owned) ? "Your shelf is empty. Mark a book as owned on its page to add it here." : books.length ? "No books match your filters." : "Import your Goodreads and Storytel files to add your books."}
-            </p> : viewMode === "list" ? (
+            </p> : viewMode === "list" && !authorFilter ? (
               <div className="flex flex-col gap-2">
                 {visible.map((book) => (
                   <BookListRow key={book.id} book={book} shelf={view === "shelf"}
@@ -344,11 +357,11 @@ export function BooksPage({ view }: { view: "tracking" | "lists" | "shelf" }) {
                 ))}
               </div>
             ) : (
-              <ul className={viewMode === "dense"
+              <ul className={!authorFilter && viewMode === "dense"
                 ? "grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 xl:grid-cols-12"
                 : "grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"}>
                 {visible.map((book) => (
-                  <BookGridCard key={book.id} book={book} dense={viewMode === "dense"} shelf={view === "shelf"}
+                  <BookGridCard key={book.id} book={book} dense={!authorFilter && viewMode === "dense"} shelf={view === "shelf"}
                     removePending={removeBook.isPending && removeBook.variables === book.id}
                     onRemove={() => removeBook.mutate(book.id)}
                     onOpen={() => openBook(book.id)} />
