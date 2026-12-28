@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyBookEdits, BookEditError, savedSeries } from "./book-edits";
+import { applyBookEdits, BookEditError, savedSeries, seriesAuthors } from "./book-edits";
 import type { LibraryBook } from "./books-import";
 
 function book(id: string, title: string): LibraryBook {
@@ -192,6 +192,20 @@ test("a series can include a catalog book whose stored author is a joined multi-
     () => applyBookEdits([{ ...book("a", "One"), author: "Lindgren, Astrid" }, surnameFirst], "a", { series: { name: "Saga", memberIds: ["a", "c"] } }),
     /same author/,
   );
+});
+
+test("series authors are the stored author, saved authors, and catalog authors that the same-author check uses", () => {
+  const catalog: LibraryBook = {
+    ...book("b", "Two"),
+    author: "Author, Coauthor",
+    details: { authors: ["Editor"] },
+    openLibraryWork: { workId: "OL1W", title: "Two", authors: ["Author", "Coauthor"], year: null, coverUrl: null },
+  };
+  assert.deepEqual(seriesAuthors(catalog), ["Author, Coauthor", "Editor", "Author", "Coauthor"]);
+  assert.deepEqual(seriesAuthors({ ...book("c", "Three"), author: "" }), []);
+  const plain = { ...book("d", "Four"), author: "Someone Else" };
+  assert.ok(!seriesAuthors(plain).includes("Author"));
+  assert.throws(() => applyBookEdits([book("a", "One"), plain], "a", { series: { name: "Saga", memberIds: ["a", "d"] } }), /same author/);
 });
 
 test("an already linked series member stays when the author no longer matches", () => {

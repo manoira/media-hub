@@ -54,6 +54,7 @@ export type LibraryBookCard = {
   ownedFormats?: OwnedFormat[];
   formats?: ReadingFormat[];
   series?: BookSeries[] | BookSeries | null;
+  seriesAuthors?: string[];
   sources: string[];
   openLibrary?: BookDetails | null;
 };

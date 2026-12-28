@@ -550,7 +550,7 @@ function sameAuthor(a: string, b: string) {
 }
 
 function writtenBy(book: LibraryBookCard, author: string) {
-  return [book.author, ...(book.openLibrary?.authors ?? [])].some((name) => sameAuthor(name, author));
+  return (book.seriesAuthors ?? [book.author]).some((name) => sameAuthor(name, author));
 }
 
 function SeriesCovers({ books }: { books: LibraryBookCard[] }) {

@@ -172,8 +172,12 @@ function sameAuthor(a: string, b: string) {
   return a.trim().toLocaleLowerCase("sv-SE") === b.trim().toLocaleLowerCase("sv-SE");
 }
 
+export function seriesAuthors(book: LibraryBook): string[] {
+  return [book.author, ...(book.details?.authors ?? []), ...(book.openLibraryWork?.authors ?? [])].filter((name) => name.trim());
+}
+
 function writtenBy(book: LibraryBook, author: string) {
-  return [book.author, ...(book.details?.authors ?? []), ...(book.openLibraryWork?.authors ?? [])].some((name) => sameAuthor(name, author));
+  return seriesAuthors(book).some((name) => sameAuthor(name, author));
 }
 
 function sameSeriesName(a: string, b: string) {
