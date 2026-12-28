@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "wouter";
 import { BookCover, BookCoverWithStatus, bookAuthor, bookHasCover, bookLibraryKey, ownedFormatLabels, readBookResponse, useUpdateBook, type BookDetailsPatch, type BookPatch, type BookSeries, type LibraryBookCard, type OwnedFormat, type ReadingFormat } from "@/components/book-cover";
-import { BookCatalogResults } from "@/components/book-search";
+import { authorBooksHref } from "@/lib/book-filters";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -167,7 +167,61 @@ function validSeriesOrder(value: string) {
 }
 
 function seriesLabel(entry: BookSeries) {
-  return entry.order == null ? entry.name : `${entry.name} · ${entry.order}`;
+  return entry.order == null ? entry.name : `${entry.name} # ${entry.order}`;
+}
+
+function seriesNameKey(name: string) {
+  return name.trim().replace(/\s+/g, " ").toLocaleLowerCase("sv");
+}
+
+function librarySeries(library: LibraryBookCard[]) {
+  const byId = new Map<string, BookSeries>();
+  for (const book of library) {
+    for (const entry of bookSeries(book)) byId.set(entry.id, entry);
+  }
+  const byName = new Map<string, BookSeries>();
+  for (const entry of [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "sv") || a.id.localeCompare(b.id))) {
+    const key = seriesNameKey(entry.name);
+    if (!byName.has(key)) byName.set(key, entry);
+  }
+  return [...byName.values()];
+}
+
+function findLibrarySeries(library: LibraryBookCard[], name: string) {
+  const key = seriesNameKey(name);
+  if (!key) return null;
+  return librarySeries(library).find((entry) => seriesNameKey(entry.name) === key) ?? null;
+}
+
+function seriesNameTaken(library: LibraryBookCard[], name: string, seriesId?: string) {
+  const key = seriesNameKey(name);
+  return librarySeries(library).some((entry) => seriesNameKey(entry.name) === key && entry.id !== seriesId);
+}
+
+function seriesMemberIds(library: LibraryBookCard[], seriesId: string) {
+  return library.filter((item) => bookSeries(item).some((series) => series.id === seriesId)).map((item) => item.id);
+}
+
+function booksInSeriesName(library: LibraryBookCard[], name: string) {
+  const key = seriesNameKey(name);
+  return library.filter((item) => bookSeries(item).some((series) => seriesNameKey(series.name) === key)).sort((a, b) => {
+    const orderA = bookSeries(a).find((series) => seriesNameKey(series.name) === key)?.order;
+    const orderB = bookSeries(b).find((series) => seriesNameKey(series.name) === key)?.order;
+    if (orderA != null && orderB != null && orderA !== orderB) return orderA - orderB;
+    if (orderA != null && orderB == null) return -1;
+    if (orderA == null && orderB != null) return 1;
+    return a.title.localeCompare(b.title, "sv");
+  });
+}
+
+function uniqueBookSeries(book: LibraryBookCard) {
+  const seen = new Set<string>();
+  return bookSeries(book).filter((entry) => {
+    const key = seriesNameKey(entry.name);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 type EditDraft = {
@@ -306,35 +360,46 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
 
   function pendingSeries() {
     const pending = [...seriesDrafts];
-    if (newSeriesName.trim() || newSeriesOrder.trim()) {
+    if ((newSeriesName.trim() || newSeriesOrder.trim()) && seriesDrafts.every((entry) => entry.removed)) {
+      const existing = findLibrarySeries(library, newSeriesName);
       pending.push({
         key: "new-pending",
+        id: existing?.id,
         name: newSeriesName.trim(),
         order: newSeriesOrder.trim(),
-        memberIds: [book.id, ...newSeriesMembers],
+        memberIds: [...new Set([book.id, ...newSeriesMembers, ...(existing ? seriesMemberIds(library, existing.id) : [])])],
       });
     }
     return pending;
   }
 
   function validateSeries() {
+    const seen = new Set<string>();
     for (const entry of pendingSeries().filter((item) => !item.removed)) {
       const name = entry.name.trim();
       if (!name || name.length > 80) throw new Error("Enter a series name of 1–80 characters.");
       if (!validSeriesOrder(entry.order)) throw new Error("Enter a series number from 0 to 9999.");
+      const key = seriesNameKey(name);
+      if (seen.has(key)) throw new Error("A series with that name already exists.");
+      seen.add(key);
+      const currentName = entry.id ? bookSeries(book).find((series) => series.id === entry.id)?.name : undefined;
+      const keepingOwnName = Boolean(currentName && seriesNameKey(currentName) === key);
+      const joiningExisting = findLibrarySeries(library, name)?.id === entry.id;
+      if (!joiningExisting && !keepingOwnName && seriesNameTaken(library, name, entry.id)) {
+        throw new Error("A series with that name already exists.");
+      }
     }
   }
 
-  function seriesMembers(ids: string[], author: string, seriesId?: string) {
+  function seriesMembers(ids: string[], seriesId?: string) {
     return [...new Set([book.id, ...ids])].filter((id) => {
       if (id === book.id) return true;
       if (seriesId && library.some((item) => item.id === id && bookSeries(item).some((series) => series.id === seriesId))) return true;
-      const item = library.find((entry) => entry.id === id);
-      return !item || writtenBy(item, author);
+      return library.some((entry) => entry.id === id);
     });
   }
 
-  function seriesPatches(author: string) {
+  function seriesPatches() {
     const current = seriesDraftsFromBook(book, library);
     const pending = pendingSeries();
     const patches: Array<Exclude<BookPatch["series"], readonly unknown[] | null | undefined>> = [];
@@ -344,11 +409,17 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
     for (const entry of pending.filter((item) => !item.removed)) {
       const name = entry.name.trim();
       const order = normalizedSeriesOrder(entry.order);
-      const memberIds = seriesMembers(entry.memberIds, author, entry.id);
-      const previous = current.find((item) => item.id && item.id === entry.id);
+      const existing = entry.id ? null : findLibrarySeries(library, name);
+      const seriesId = entry.id ?? existing?.id;
+      const joining = Boolean(seriesId) && !bookSeries(book).some((series) => series.id === seriesId);
+      const memberIds = seriesMembers([
+        ...entry.memberIds,
+        ...(joining && seriesId ? seriesMemberIds(library, seriesId) : []),
+      ], seriesId);
+      const previous = current.find((item) => item.id && item.id === seriesId);
       const sameMembers = previous && previous.memberIds.slice().sort().join("\n") === memberIds.slice().sort().join("\n");
       if (previous && previous.name === name && normalizedSeriesOrder(previous.order) === order && sameMembers) continue;
-      patches.push(entry.id ? { id: entry.id, name, memberIds, order } : { name, memberIds, order });
+      patches.push(seriesId ? { id: seriesId, name, memberIds, order } : { name, memberIds, order });
     }
     return patches;
   }
@@ -383,7 +454,7 @@ function EditBookDialog({ book, library, open, onOpenChange }: { book: LibraryBo
       setNotice(error instanceof Error ? error.message : "The book could not be saved.");
       return;
     }
-    const series = seriesPatches(draft.author);
+    const series = seriesPatches();
     setSaving(true);
     setNotice("");
     try {
@@ -568,18 +639,93 @@ function SeriesCovers({ books }: { books: LibraryBookCard[] }) {
   );
 }
 
+function SeriesNameField({
+  value, onChange, library, onEnter,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  library: LibraryBookCard[];
+  onEnter?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const term = seriesNameKey(value);
+  const suggestions = librarySeries(library)
+    .filter((entry) => !term || seriesNameKey(entry.name).startsWith(term))
+    .filter((entry) => seriesNameKey(entry.name) !== term);
+  const show = open && suggestions.length > 0;
+
+  function pick(name: string) {
+    onChange(name);
+    setOpen(false);
+  }
+
+  return (
+    <div>
+      <Input
+        aria-label="Serienamn"
+        aria-autocomplete="list"
+        aria-expanded={show}
+        value={value}
+        onChange={(event) => {
+          onChange(event.target.value);
+          setOpen(true);
+          setActive(0);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => window.setTimeout(() => setOpen(false), 120)}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown" && show) {
+            event.preventDefault();
+            setActive((current) => (current + 1) % suggestions.length);
+            return;
+          }
+          if (event.key === "ArrowUp" && show) {
+            event.preventDefault();
+            setActive((current) => (current - 1 + suggestions.length) % suggestions.length);
+            return;
+          }
+          if (event.key === "Enter") {
+            event.preventDefault();
+            if (show && suggestions[active]) pick(suggestions[active].name);
+            else onEnter?.();
+            return;
+          }
+          if (event.key === "Escape" && show) {
+            event.preventDefault();
+            setOpen(false);
+          }
+        }}
+      />
+      {show && (
+        <ul role="listbox" aria-label="Befintliga serienamn" className="mt-1 max-h-40 overflow-auto rounded-md border bg-background p-1 text-sm">
+          {suggestions.map((entry, index) => (
+            <li key={entry.id}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={index === active}
+                className={`block w-full rounded px-2 py-1.5 text-left hover:bg-muted ${index === active ? "bg-muted" : ""}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => pick(entry.name)}
+              >
+                {entry.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function SeriesBookPicker({ book, author, library, selected, onSelected, actions }: { book: LibraryBookCard; author: string; library: LibraryBookCard[]; selected: string[]; onSelected: (ids: string[]) => void; actions?: ReactNode }) {
-  const [query, setQuery] = useState("");
-  const term = query.trim().toLocaleLowerCase("sv");
   const choices = library.filter((item) => {
     if (item.id === book.id) return false;
-    if (!selected.includes(item.id) && !writtenBy(item, author)) return false;
-    return !term || `${item.title} ${bookAuthor(item)}`.toLocaleLowerCase("sv").includes(term);
+    return selected.includes(item.id) || writtenBy(item, author) || sameAuthor(bookAuthor(item), author);
   }).sort((a, b) => a.title.localeCompare(b.title, "sv"));
   return (
     <>
-      <Input aria-label="Find a book to add to the series" placeholder="Find a book" value={query} onChange={(event) => setQuery(event.target.value)}
-        onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
       <ul className="max-h-48 space-y-1 overflow-auto rounded-md border p-2 text-sm">
         {choices.map((item) => <li key={item.id}>
           <label className="flex items-center gap-2">
@@ -589,9 +735,6 @@ function SeriesBookPicker({ book, author, library, selected, onSelected, actions
         </li>)}
       </ul>
       {actions}
-      {query.trim().length >= 2 && <BookCatalogResults term={query} delay={400} onAdded={(saved, result) => {
-        if (result.authors.some((item) => sameAuthor(item, author))) onSelected([...new Set([...selected, saved.id])]);
-      }} />}
     </>
   );
 }
@@ -619,7 +762,14 @@ function SeriesEditor({
 
   function addSeries() {
     if (!newName.trim()) return;
-    onChange([...drafts, { key: `new-${Date.now()}`, name: newName.trim(), order: newOrder.trim(), memberIds: [book.id, ...newMembers] }]);
+    const existing = findLibrarySeries(library, newName);
+    onChange([...drafts, {
+      key: existing?.id ?? `new-${Date.now()}`,
+      id: existing?.id,
+      name: newName.trim(),
+      order: newOrder.trim(),
+      memberIds: [...new Set([book.id, ...newMembers, ...(existing ? seriesMemberIds(library, existing.id) : [])])],
+    }]);
     onNewName("");
     onNewOrder("");
     onNewMembers([]);
@@ -631,8 +781,11 @@ function SeriesEditor({
       {visible.map((entry) => <div key={entry.key} className="space-y-3 rounded-xl border p-3">
         <label className="block space-y-1 text-sm font-medium">
           <span>Serienamn</span>
-          <Input aria-label="Serienamn" value={entry.name} onChange={(event) => updateDraft(entry.key, { name: event.target.value })}
-            onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
+          <SeriesNameField
+            value={entry.name}
+            library={library}
+            onChange={(name) => updateDraft(entry.key, { name })}
+          />
         </label>
         <label className="block space-y-1 text-sm font-medium">
           <span>Nummer i serien</span>
@@ -643,15 +796,15 @@ function SeriesEditor({
           onSelected={(ids) => updateDraft(entry.key, { memberIds: [book.id, ...ids] })} />
         <Button type="button" variant="outline" onClick={() => updateDraft(entry.key, { removed: true })}>Remove from series</Button>
       </div>)}
-      <div className="space-y-3">
+      {visible.length === 0 && <div className="space-y-3">
         <label className="block space-y-1 text-sm font-medium">
           <span>Koppla till en serie</span>
-          <Input aria-label="Serienamn" value={newName} onChange={(event) => onNewName(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter") return;
-              event.preventDefault();
-              addSeries();
-            }} />
+          <SeriesNameField
+            value={newName}
+            library={library}
+            onChange={onNewName}
+            onEnter={addSeries}
+          />
         </label>
         <label className="block space-y-1 text-sm font-medium">
           <span>Nummer i serien</span>
@@ -661,7 +814,7 @@ function SeriesEditor({
         <SeriesBookPicker book={book} author={author} library={library} selected={newMembers} onSelected={onNewMembers} actions={
           <Button type="button" variant="outline" disabled={!newName.trim()} onClick={addSeries}>Add series</Button>
         } />
-      </div>
+      </div>}
     </section>
   );
 }
@@ -728,12 +881,9 @@ export function BookDetailPage() {
         <div className="min-w-0 space-y-5">
           <div className="space-y-2">
             <header className="space-y-2">
-              <div className="flex flex-wrap items-start gap-3">
-                <h1 className="font-serif text-4xl leading-tight">{book.title}</h1>
-                <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}>Edit Book</Button>
-              </div>
+              <h1 className="font-serif text-4xl leading-tight">{book.title}</h1>
             </header>
-            {libraryAuthor && <p className="text-xl">by {libraryAuthor}</p>}
+            {libraryAuthor && <p className="text-xl">by <Link href={authorBooksHref(libraryAuthor)} className="hover:underline">{libraryAuthor}</Link></p>}
             {details?.year && <p className="text-sm text-muted-foreground">First published in {details.year}</p>}
           </div>
           {details?.description && <Description text={details.description} />}
@@ -742,10 +892,19 @@ export function BookDetailPage() {
       <EditBookDialog book={book} library={library.data ?? []} open={editing} onOpenChange={setEditing} />
       <section id="details" className="scroll-mt-24 space-y-2">
         <h2 className="font-serif text-2xl">Book details</h2>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-4 min-h-4 px-1.5 text-[10px] leading-none"
+          onClick={() => setEditing(true)}
+        >
+          Edit Book
+        </Button>
         <dl>
           {details?.subtitle && <DetailRow label="Subtitle">{details.subtitle}</DetailRow>}
           {editionTitle && <DetailRow label="Edition">{editionTitle}</DetailRow>}
-          {authorLine && <DetailRow label="Authors">{authorLine}</DetailRow>}
+          {authorLine && <DetailRow label="Authors">{(details?.authors ?? []).filter(Boolean).map((name, index) => <span key={`${name}-${index}`}>{index > 0 ? ", " : ""}<Link href={authorBooksHref(name)} className="hover:underline">{name}</Link></span>)}</DetailRow>}
           <DetailRow label="Serie">{bookSeries(book).length > 0 ? bookSeries(book).map(seriesLabel).join(", ") : "—"}</DetailRow>
           {publishers && <DetailRow label="Publisher">{publishers}</DetailRow>}
           {(published || details?.year) && <DetailRow label="Published">{published || details?.year}</DetailRow>}
@@ -761,17 +920,10 @@ export function BookDetailPage() {
           {book.tags.length > 0 && <DetailRow label="Tags">{book.tags.join(", ")}</DetailRow>}
         </dl>
       </section>
-      {bookSeries(book).length > 0 && <section className="space-y-8">
-        {bookSeries(book).map((entry) => <div key={entry.id} className="space-y-3">
-          <h2 className="text-sm font-medium">Serie: {seriesLabel(entry)}</h2>
-          <SeriesCovers books={(library.data ?? []).filter((item) => bookSeries(item).some((series) => series.id === entry.id)).sort((a, b) => {
-            const orderA = bookSeries(a).find((series) => series.id === entry.id)?.order;
-            const orderB = bookSeries(b).find((series) => series.id === entry.id)?.order;
-            if (orderA != null && orderB != null && orderA !== orderB) return orderA - orderB;
-            if (orderA != null && orderB == null) return -1;
-            if (orderA == null && orderB != null) return 1;
-            return a.title.localeCompare(b.title, "sv");
-          })} />
+      {uniqueBookSeries(book).length > 0 && <section className="space-y-8">
+        {uniqueBookSeries(book).map((entry) => <div key={seriesNameKey(entry.name)} className="space-y-3">
+          <h2 className="text-sm font-medium">Serie: {entry.name}</h2>
+          <SeriesCovers books={booksInSeriesName(library.data ?? [], entry.name)} />
         </div>)}
       </section>}
     </article>
