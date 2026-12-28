@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { pool } from "@workspace/db";
-import { applyBookEdits, BookEditError, savedFormats, savedOwnedFormats, savedSeries, type BookEdit } from "../lib/book-edits";
+import { applyBookEdits, BookEditError, savedFormats, savedOwnedFormats, savedSeries, seriesAuthors, type BookEdit } from "../lib/book-edits";
 import { BookImportError, importBooks, type LibraryBook } from "../lib/books-import";
 import { openLibraryCoverage, openLibraryMetadata, startOpenLibrarySync } from "../lib/open-library";
 import { chooseOpenLibraryMetadata, type OpenLibraryMetadata } from "../lib/open-library-data";
@@ -63,6 +63,7 @@ function publicBook(
       enrichment?.coverUrl,
     ].filter((url): url is string => typeof url === "string" && isClientCoverUrl(url)))],
     isbns: book.isbns, tags: book.tags, owned: book.owned === true, ownedFormats: savedOwnedFormats(book), formats: savedFormats(book), series: savedSeries(book),
+    seriesAuthors: seriesAuthors(book),
     sources: saved && "sources" in saved ? saved.sources ?? [] : catalogSources(book, libris.has(book.id)),
     openLibrary,
   };

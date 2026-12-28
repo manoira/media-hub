@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyBookEdits, BookEditError, savedSeries } from "./book-edits";
+import { applyBookEdits, BookEditError, savedSeries, seriesAuthors } from "./book-edits";
 import type { LibraryBook } from "./books-import";
 
 function book(id: string, title: string): LibraryBook {
@@ -109,8 +109,121 @@ test("a series only accepts books by the same author", () => {
   assert.throws(() => applyBookEdits([book("a", "One"), other], "a", { series: { name: "Poirot", memberIds: ["a", "c"] } }), /same author/);
 });
 
+test("a series save uses the author that is saved with it", () => {
+  const books = [
+    book("a", "One"),
+    { ...book("b", "Two"), series: [{ id: "series-old", name: "Poirot" }] },
+    { ...book("c", "Three"), author: "Other Author", series: [{ id: "series-new", name: "Poirot" }] },
+    { ...book("d", "Four"), author: "Other Author" },
+  ];
+  assert.throws(
+    () => applyBookEdits(books, "a", { author: "Other Author", series: { name: "Poirot", memberIds: ["a"] } }),
+    /already exists for this author/,
+  );
+  const renamed = applyBookEdits(books, "b", { author: "Other Author", series: { id: "series-old", name: "Marple", memberIds: ["b"] } });
+  assert.equal(renamed.find((item) => item.id === "b")?.author, "Other Author");
+  assert.equal(savedSeries(renamed.find((item) => item.id === "b")!)[0]?.name, "Marple");
+  const joined = applyBookEdits(books, "a", { author: "Other Author", series: { name: "Marple", memberIds: ["a", "d"] } });
+  assert.equal(savedSeries(joined.find((item) => item.id === "a")!)[0]?.name, "Marple");
+  assert.throws(
+    () => applyBookEdits(books, "a", { author: "Other Author", series: { name: "Marple", memberIds: ["a", "b"] } }),
+    /same author/,
+  );
+});
+
 test("an older single series is kept when another series is added", () => {
   const legacy = { ...book("a", "One"), series: { id: "series-old", name: "Old" } };
   const updated = applyBookEdits([legacy, book("b", "Two")], "a", { series: { name: "New", memberIds: ["a"] } });
   assert.deepEqual(savedSeries(updated[0]).map((item) => item.name), ["New", "Old"]);
+});
+
+test("a series stores the book's number and keeps the other books' numbers", () => {
+  const books = [book("a", "One"), book("b", "Two")];
+  const first = applyBookEdits(books, "a", { series: { name: "Hercule Poirot", memberIds: ["a", "b"], order: 1 } });
+  const series = savedSeries(first.find((item) => item.id === "a")!)[0]!;
+  assert.equal(series.order, 1);
+  const numbered = applyBookEdits(libraryAfter(books, first), "b", { series: { id: series.id, name: "Hercule Poirot", memberIds: ["a", "b"], order: "2" } });
+  assert.equal(savedSeries(numbered.find((item) => item.id === "a")!)[0]?.order, 1);
+  assert.equal(savedSeries(numbered.find((item) => item.id === "b")!)[0]?.order, 2);
+  const renamed = applyBookEdits(libraryAfter(libraryAfter(books, first), numbered), "a", { series: { id: series.id, name: "Poirot", memberIds: ["a", "b"] } });
+  assert.equal(savedSeries(renamed.find((item) => item.id === "a")!)[0]?.name, "Poirot");
+  assert.equal(savedSeries(renamed.find((item) => item.id === "a")!)[0]?.order, 1);
+  assert.equal(savedSeries(renamed.find((item) => item.id === "b")!)[0]?.order, 2);
+  const cleared = applyBookEdits(libraryAfter(libraryAfter(libraryAfter(books, first), numbered), renamed), "a", { series: { id: series.id, name: "Poirot", memberIds: ["a", "b"], order: "" } });
+  assert.equal(savedSeries(cleared.find((item) => item.id === "a")!)[0]?.order, undefined);
+  assert.equal(savedSeries(cleared.find((item) => item.id === "b")!)[0]?.order, 2);
+  assert.throws(() => applyBookEdits(books, "a", { series: { name: "Poirot", memberIds: ["a"], order: "first" } }), /series number/);
+  const comma = applyBookEdits(books, "a", { series: { name: "Poirot", memberIds: ["a"], order: "1,5" } });
+  assert.equal(savedSeries(comma[0])[0]?.order, 1.5);
+  const dotted = applyBookEdits(books, "a", { series: { name: "Poirot", memberIds: ["a"], order: "1.5" } });
+  assert.equal(savedSeries(dotted[0])[0]?.order, 1.5);
+});
+
+test("one save can write book fields and several series changes together", () => {
+  const books = [book("a", "One"), book("b", "Two")];
+  const saved = applyBookEdits(books, "a", {
+    title: "New Title",
+    author: "Author",
+    series: [
+      { name: "Alpha", memberIds: ["a", "b"], order: "1,5" },
+      { name: "Beta", memberIds: ["a"], order: "2" },
+    ],
+  });
+  const bookA = saved.find((item) => item.id === "a")!;
+  assert.equal(bookA.title, "New Title");
+  assert.deepEqual(savedSeries(bookA).map((item) => item.name), ["Alpha", "Beta"]);
+  assert.equal(savedSeries(bookA).find((item) => item.name === "Alpha")?.order, 1.5);
+  assert.throws(
+    () => applyBookEdits(books, "a", { title: "New Title", author: "Author", isbns: ["nope"], series: [{ name: "Alpha", memberIds: ["a"] }] }),
+    /ISBN/,
+  );
+});
+
+test("a series can include a catalog book whose stored author is a joined multi-author name", () => {
+  const catalog: LibraryBook = {
+    ...book("b", "Two"),
+    author: "Author, Coauthor",
+    openLibraryWork: { workId: "OL1W", title: "Two", authors: ["Author", "Coauthor"], year: null, coverUrl: null },
+  };
+  const saved = applyBookEdits([book("a", "One"), catalog], "a", { series: { name: "Shared", memberIds: ["a", "b"] } });
+  assert.equal(savedSeries(saved.find((item) => item.id === "b")!)[0]?.name, "Shared");
+  const surnameFirst = { ...book("c", "Three"), author: "Lindgren, Torgny" };
+  assert.throws(
+    () => applyBookEdits([{ ...book("a", "One"), author: "Lindgren, Astrid" }, surnameFirst], "a", { series: { name: "Saga", memberIds: ["a", "c"] } }),
+    /same author/,
+  );
+});
+
+test("series authors are the stored author, saved authors, and catalog authors that the same-author check uses", () => {
+  const catalog: LibraryBook = {
+    ...book("b", "Two"),
+    author: "Author, Coauthor",
+    details: { authors: ["Editor"] },
+    openLibraryWork: { workId: "OL1W", title: "Two", authors: ["Author", "Coauthor"], year: null, coverUrl: null },
+  };
+  assert.deepEqual(seriesAuthors(catalog), ["Author, Coauthor", "Editor", "Author", "Coauthor"]);
+  assert.deepEqual(seriesAuthors({ ...book("c", "Three"), author: "" }), []);
+  const plain = { ...book("d", "Four"), author: "Someone Else" };
+  assert.ok(!seriesAuthors(plain).includes("Author"));
+  assert.throws(() => applyBookEdits([book("a", "One"), plain], "a", { series: { name: "Saga", memberIds: ["a", "d"] } }), /same author/);
+});
+
+test("an already linked series member stays when the author no longer matches", () => {
+  const books = [
+    { ...book("a", "One"), series: [{ id: "series-keep", name: "Poirot" }] },
+    { ...book("b", "Two"), author: "Someone Else", series: [{ id: "series-keep", name: "Poirot" }] },
+  ];
+  const saved = applyBookEdits(books, "a", { series: { id: "series-keep", name: "Poirot", memberIds: ["a", "b"] } });
+  assert.equal(savedSeries(saved.find((item) => item.id === "b")!)[0]?.id, "series-keep");
+});
+
+test("an author-only correction keeps an unchanged series", () => {
+  const books = [
+    { ...book("a", "One"), series: [{ id: "series-keep", name: "Poirot" }] },
+    { ...book("c", "Three"), author: "Other Author", series: [{ id: "series-other", name: "Poirot" }] },
+  ];
+  const [updated] = applyBookEdits(books, "a", { author: "Other Author" });
+  assert.equal(updated.author, "Other Author");
+  assert.equal(savedSeries(updated)[0]?.name, "Poirot");
+  assert.equal(savedSeries(updated)[0]?.id, "series-keep");
 });

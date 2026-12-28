@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { BookDetails, BookSeries, LibraryBook, OwnedFormat, ReadingFormat, ReadingStatus } from "./books-import";
 
+export type BookSeriesEdit = { id?: string; name: string; memberIds: string[]; order?: number | string | null } | { id: string } | null;
+
 export type BookEdit = {
   title?: string;
   author?: string;
@@ -11,7 +13,7 @@ export type BookEdit = {
   owned?: boolean;
   ownedFormats?: OwnedFormat[];
   formats?: ReadingFormat[];
-  series?: { id?: string; name: string; memberIds: string[] } | { id: string } | null;
+  series?: BookSeriesEdit | BookSeriesEdit[];
 };
 
 const TITLE_MAX = 300;
@@ -170,8 +172,40 @@ function sameAuthor(a: string, b: string) {
   return a.trim().toLocaleLowerCase("sv-SE") === b.trim().toLocaleLowerCase("sv-SE");
 }
 
+export function seriesAuthors(book: LibraryBook): string[] {
+  return [book.author, ...(book.details?.authors ?? []), ...(book.openLibraryWork?.authors ?? [])].filter((name) => name.trim());
+}
+
+function writtenBy(book: LibraryBook, author: string) {
+  return seriesAuthors(book).some((name) => sameAuthor(name, author));
+}
+
 function sameSeriesName(a: string, b: string) {
   return a.trim().toLocaleLowerCase("sv-SE") === b.trim().toLocaleLowerCase("sv-SE");
+}
+
+function normalizedSeriesOrderText(value: string) {
+  return value.trim().replace(",", ".");
+}
+
+function storedSeriesOrder(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 9999) return value;
+  if (typeof value === "string" && /^\d+(?:[.,]\d{1,2})?$/.test(value.trim())) {
+    const order = Number(normalizedSeriesOrderText(value));
+    if (Number.isFinite(order) && order >= 0 && order <= 9999) return order;
+  }
+  return undefined;
+}
+
+function cleanSeriesOrder(value: unknown): number | null {
+  if (value === undefined || value === null || value === "") return null;
+  const order = storedSeriesOrder(value);
+  if (order === undefined) throw new BookEditError("Enter a series number from 0 to 9999.");
+  return order;
+}
+
+function seriesEntry(id: string, name: string, order?: number | null): BookSeries {
+  return order == null ? { id, name } : { id, name, order };
 }
 
 export function readSeries(book: LibraryBook): BookSeries[] {
@@ -182,7 +216,8 @@ export function readSeries(book: LibraryBook): BookSeries[] {
   for (const item of list) {
     if (!item || typeof item.id !== "string" || !item.id || typeof item.name !== "string" || !item.name.trim() || seen.has(item.id)) continue;
     seen.add(item.id);
-    series.push({ id: item.id, name: item.name.trim() });
+    const order = storedSeriesOrder(item.order);
+    series.push(seriesEntry(item.id, item.name.trim(), order));
   }
   return series;
 }
@@ -202,9 +237,10 @@ function removeSeries(book: LibraryBook, id: string): LibraryBook {
   return withSeries(book, readSeries(book).filter((item) => item.id !== id));
 }
 
-function assignSeries(books: Map<string, LibraryBook>, changed: Set<string>, current: LibraryBook, series: { id?: string; name: string; memberIds: string[] }) {
+function assignSeries(books: Map<string, LibraryBook>, changed: Set<string>, current: LibraryBook, series: { id?: string; name: string; memberIds: string[]; order?: number | string | null }) {
   const name = typeof series.name === "string" ? series.name.trim() : "";
   if (!name || name.length > 80) throw new BookEditError("Enter a series name of 1–80 characters.");
+  const currentOrder = "order" in series ? cleanSeriesOrder(series.order) : undefined;
   if (!Array.isArray(series.memberIds) || series.memberIds.some((id) => typeof id !== "string")) {
     throw new BookEditError("Choose books from your library.");
   }
@@ -227,13 +263,17 @@ function assignSeries(books: Map<string, LibraryBook>, changed: Set<string>, cur
   for (const memberId of memberIds) {
     const member = books.get(memberId)!;
     const already = readSeries(member).some((item) => item.id === id);
-    if (!already && !sameAuthor(member.author, current.author)) throw new BookEditError("Choose books by the same author.");
+    if (!already && !writtenBy(member, current.author)) throw new BookEditError("Choose books by the same author.");
     if (!already && readSeries(member).length >= 20) throw new BookEditError("A book can belong to at most 20 series.");
   }
   for (const book of books.values()) {
     const source = books.get(book.id) ?? book;
     if (memberIds.includes(book.id)) {
-      books.set(book.id, upsertSeries(source, { id, name }));
+      const previous = readSeries(source).find((item) => item.id === id);
+      const order = book.id === current.id
+        ? (currentOrder === undefined ? previous?.order : currentOrder)
+        : previous?.order;
+      books.set(book.id, upsertSeries(source, seriesEntry(id, name, order)));
       changed.add(book.id);
     } else if (readSeries(source).some((item) => item.id === id)) {
       books.set(book.id, removeSeries(source, id));
@@ -298,13 +338,17 @@ export function applyBookEdits(books: LibraryBook[], bookId: string, edit: BookE
     save(working);
   }
   if (edit.series !== undefined) {
-    const currentBook = next.get(bookId)!;
-    if (edit.series === null) save(withSeries(currentBook, []));
-    else if (!("memberIds" in edit.series)) {
-      if (!edit.series.id) throw new BookEditError("Choose a series from this book.");
-      save(removeSeries(currentBook, edit.series.id));
+    const operations = Array.isArray(edit.series) ? edit.series : [edit.series];
+    if (operations.length > 40) throw new BookEditError("A book can belong to at most 20 series.");
+    for (const series of operations) {
+      const currentBook = next.get(bookId)!;
+      if (series === null) save(withSeries(currentBook, []));
+      else if (!("memberIds" in series)) {
+        if (!series.id) throw new BookEditError("Choose a series from this book.");
+        save(removeSeries(currentBook, series.id));
+      }
+      else assignSeries(next, changed, currentBook, series);
     }
-    else assignSeries(next, changed, currentBook, edit.series);
   }
   if (changed.size === 0) save(next.get(bookId)!);
   return [...changed].map((id) => next.get(id)!);
