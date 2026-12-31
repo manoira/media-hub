@@ -26,6 +26,7 @@ import {
   type BookShelfFilter,
   type BookSortBy,
 } from "@/lib/book-filters";
+import { bookSeriesCaption } from "@/lib/book-series";
 import { cn } from "@/lib/utils";
 
 type ImportSummary = { added: number; updated: number; total: number; ambiguousTitles: number };
@@ -88,6 +89,7 @@ function BookListRow({
           <summary className="cursor-pointer">Tags ({book.tags.length})</summary>
           <ul className="mt-2 flex flex-wrap gap-1">{book.tags.map((tag) => <li key={tag} className="break-all rounded border px-1.5 py-0.5">{tag}</li>)}</ul>
         </details>}
+        {bookSeriesCaption(book) && <p className="truncate text-[10px] text-muted-foreground/60">{bookSeriesCaption(book)}</p>}
       </div>
       <button type="button" aria-label={`Remove ${book.title} from saved books`} disabled={removePending}
         className="flex size-7 shrink-0 items-center justify-center rounded-full bg-black/75 text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
@@ -130,6 +132,7 @@ function BookGridCard({
           <summary className="cursor-pointer">Tags ({book.tags.length})</summary>
           <ul className="mt-2 flex flex-wrap gap-1">{book.tags.map((tag) => <li key={tag} className="break-all rounded border px-1.5 py-0.5">{tag}</li>)}</ul>
         </details>}
+        {bookSeriesCaption(book) && <p className="truncate text-[10px] leading-snug text-muted-foreground/60">{bookSeriesCaption(book)}</p>}
       </div>}
     </li>
   );

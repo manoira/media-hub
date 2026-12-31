@@ -39,3 +39,13 @@ export function seriesOrderForBook(book: LibraryBookCard, name: string) {
   const key = seriesNameKey(name);
   return bookSeries(book).find((series) => seriesNameKey(series.name) === key)?.order ?? null;
 }
+
+export function bookSeriesCaption(book: LibraryBookCard) {
+  const seen = new Set<string>();
+  return bookSeries(book).flatMap((entry) => {
+    const key = seriesNameKey(entry.name);
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [entry.order == null ? entry.name : `${entry.name} # ${entry.order}`];
+  }).join(", ");
+}
