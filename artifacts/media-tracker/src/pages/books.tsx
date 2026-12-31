@@ -338,7 +338,6 @@ export function BooksPage({ view }: { view: "tracking" | "lists" | "shelf" }) {
               }
             />
           </div>
-          {query.trim().length >= 2 && <BookCatalogResults term={query} delay={400} />}
           {library.isPending && <p role="status" className="text-sm text-muted-foreground">Loading books…</p>}
           {library.error && <div role="alert" className="space-y-2 text-sm text-destructive">
             <p>{library.error.message}</p><Button variant="outline" onClick={() => void library.refetch()}>Try again</Button>
@@ -374,6 +373,7 @@ export function BooksPage({ view }: { view: "tracking" | "lists" | "shelf" }) {
               <Button variant="outline" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button>
             </nav>}
           </>}
+          {query.trim().length >= 2 && <BookCatalogResults term={query} delay={400} />}
         </section>
       )}
     </div>
