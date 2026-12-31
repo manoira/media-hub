@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Search, Film, Compass, BarChart2, Bookmark, BookOpen, Library, List, Menu, Bell, Sparkles, Tv, KeyRound, Archive, ClipboardCheck, type LucideIcon } from "lucide-react";
+import { Search, Film, Compass, BarChart2, Bookmark, BookOpen, Library, List, Layers, Menu, Bell, Sparkles, Tv, KeyRound, Archive, ClipboardCheck, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useEffect, useState } from "react";
@@ -17,8 +17,9 @@ const mainNavLinks: NavLink[] = [
 ];
 
 const bookNavLinks: NavLink[] = [
-  { href: "/books", label: "Tracking", icon: BookOpen, match: (path: string) => path === "/books" || (path.startsWith("/books/") && !path.startsWith("/books/lists") && path !== "/books/shelf") },
+  { href: "/books", label: "Tracking", icon: BookOpen, match: (path: string) => path === "/books" || (path.startsWith("/books/") && !path.startsWith("/books/lists") && path !== "/books/shelf" && path !== "/books/series") },
   { href: "/books/lists", label: "My lists", icon: List },
+  { href: "/books/series", label: "Series", icon: Layers, match: (path: string) => path === "/books/series" },
   { href: "/books/shelf", label: "Book Shelf", icon: Library, match: (path: string) => path === "/books/shelf" },
 ];
 
@@ -117,7 +118,7 @@ export function Navbar({ isBooks }: { isBooks: boolean }) {
         </div>
         <nav aria-label={isBooks ? "Book navigation" : "Main navigation"} className={cn(
           "col-span-2 row-start-2 grid gap-1 pb-2 md:col-span-1 md:col-start-2 md:row-start-1 md:flex md:gap-4 md:pb-0 lg:gap-6",
-          isBooks ? "grid-cols-3" : "grid-cols-4",
+          isBooks ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-4",
         )}>
           {activeNavLinks.map((link) => {
             const Icon = link.icon;

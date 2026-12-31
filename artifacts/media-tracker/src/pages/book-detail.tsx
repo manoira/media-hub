@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "wouter";
 import { BookCover, BookCoverWithStatus, bookAuthor, bookHasCover, bookLibraryKey, ownedFormatLabels, readBookResponse, useUpdateBook, type BookDetailsPatch, type BookPatch, type BookSeries, type LibraryBookCard, type OwnedFormat, type ReadingFormat } from "@/components/book-cover";
 import { authorBooksHref } from "@/lib/book-filters";
+import { bookSeries, booksInSeriesName, librarySeries, seriesNameKey } from "@/lib/book-series";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -144,12 +145,6 @@ function joinedLines(values: string[] | undefined) {
   return values?.filter(Boolean).join("\n") ?? "";
 }
 
-function bookSeries(book: { series?: BookSeries | BookSeries[] | null }) {
-  const value = book.series;
-  const list = Array.isArray(value) ? value : value ? [value] : [];
-  return list.filter((item) => item.id && item.name).sort((a, b) => a.name.localeCompare(b.name, "sv"));
-}
-
 function seriesOrderText(order: number | null | undefined) {
   return order == null ? "" : String(order);
 }
@@ -170,23 +165,6 @@ function seriesLabel(entry: BookSeries) {
   return entry.order == null ? entry.name : `${entry.name} # ${entry.order}`;
 }
 
-function seriesNameKey(name: string) {
-  return name.trim().replace(/\s+/g, " ").toLocaleLowerCase("sv");
-}
-
-function librarySeries(library: LibraryBookCard[]) {
-  const byId = new Map<string, BookSeries>();
-  for (const book of library) {
-    for (const entry of bookSeries(book)) byId.set(entry.id, entry);
-  }
-  const byName = new Map<string, BookSeries>();
-  for (const entry of [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "sv") || a.id.localeCompare(b.id))) {
-    const key = seriesNameKey(entry.name);
-    if (!byName.has(key)) byName.set(key, entry);
-  }
-  return [...byName.values()];
-}
-
 function findLibrarySeries(library: LibraryBookCard[], name: string) {
   const key = seriesNameKey(name);
   if (!key) return null;
@@ -200,18 +178,6 @@ function seriesNameTaken(library: LibraryBookCard[], name: string, seriesId?: st
 
 function seriesMemberIds(library: LibraryBookCard[], seriesId: string) {
   return library.filter((item) => bookSeries(item).some((series) => series.id === seriesId)).map((item) => item.id);
-}
-
-function booksInSeriesName(library: LibraryBookCard[], name: string) {
-  const key = seriesNameKey(name);
-  return library.filter((item) => bookSeries(item).some((series) => seriesNameKey(series.name) === key)).sort((a, b) => {
-    const orderA = bookSeries(a).find((series) => seriesNameKey(series.name) === key)?.order;
-    const orderB = bookSeries(b).find((series) => seriesNameKey(series.name) === key)?.order;
-    if (orderA != null && orderB != null && orderA !== orderB) return orderA - orderB;
-    if (orderA != null && orderB == null) return -1;
-    if (orderA == null && orderB != null) return 1;
-    return a.title.localeCompare(b.title, "sv");
-  });
 }
 
 function uniqueBookSeries(book: LibraryBookCard) {
