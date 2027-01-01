@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,11 @@ export function BookCatalogResults({ term, delay = 0, onAdded }: { term: string;
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<Status>("want-to-read");
   const client = useQueryClient();
+  const resultsRef = useRef<HTMLDivElement>(null);
+  function goToSearchPage(next: number) {
+    setPage(next);
+    resultsRef.current?.scrollIntoView({ block: "start" });
+  }
   useEffect(() => {
     const next = term.trim();
     const update = () => { setSubmitted(next); setPage(1); };
@@ -63,7 +68,7 @@ export function BookCatalogResults({ term, delay = 0, onAdded }: { term: string;
   });
   const pageCount = Math.min(100, Math.max(1, Math.ceil((search.data?.total ?? 0) / 12)));
   if (submitted.length < 2) return null;
-  return <div className="space-y-3">
+  return <div ref={resultsRef} className="scroll-mt-24 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-sm font-medium">New books</h2>
       <label className="flex items-center gap-2 text-sm">
@@ -105,9 +110,9 @@ export function BookCatalogResults({ term, delay = 0, onAdded }: { term: string;
         </li>)}
       </ul>
       {pageCount > 1 && <nav aria-label="Search result pages" className="flex items-center justify-center gap-3">
-        <Button type="button" variant="outline" size="sm" disabled={page === 1 || search.isFetching || add.isPending} onClick={() => setPage(page - 1)}>Previous</Button>
+        <Button type="button" variant="outline" size="sm" disabled={page === 1 || search.isFetching || add.isPending} onClick={() => goToSearchPage(page - 1)}>Previous</Button>
         <span className="text-sm">{page} / {pageCount}</span>
-        <Button type="button" variant="outline" size="sm" disabled={page === pageCount || search.isFetching || add.isPending} onClick={() => setPage(page + 1)}>Next</Button>
+        <Button type="button" variant="outline" size="sm" disabled={page === pageCount || search.isFetching || add.isPending} onClick={() => goToSearchPage(page + 1)}>Next</Button>
       </nav>}
     </>}
   </div>;

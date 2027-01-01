@@ -116,16 +116,21 @@ function BookGridCard({
   onOpen: () => void;
 }) {
   return (
-    <li className={cn("min-w-0 overflow-hidden bg-card", dense ? "rounded-md border border-border/30" : "rounded-xl border")}>
-      <BookCoverWithStatus book={book} showOwnership removePending={removePending} onRemove={onRemove}>
+    <li className={cn(
+      "group min-w-0 overflow-hidden bg-card transition-all duration-300",
+      dense
+        ? "rounded-md border border-border/30 shadow-sm group-hover:border-primary/40"
+        : "rounded-xl border shadow-lg group-hover:shadow-xl",
+    )}>
+      <BookCoverWithStatus book={book} showOwnership removePending={removePending} onRemove={onRemove} statusOnHover dense={dense}>
         <Link href={`/books/${encodeURIComponent(book.id)}`} aria-label={`Details for ${book.title}`}
           className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={onOpen}>
-          <BookCover book={book} compact={dense} />
+          <BookCover book={book} compact={dense} hoverScale={!dense} />
         </Link>
       </BookCoverWithStatus>
       {!dense && <div className="space-y-2 p-3 sm:p-4">
-        <h2 className="break-words text-sm font-semibold leading-snug">{book.title}</h2>
+        <h2 className="break-words text-sm font-semibold leading-snug transition-colors group-hover:text-primary">{book.title}</h2>
         {bookAuthor(book) && <Link href={authorBooksHref(bookAuthor(book))} className="text-xs text-muted-foreground hover:text-foreground hover:underline">{bookAuthor(book)}</Link>}
         {shelf && (book.ownedFormats ?? []).length > 0 && <p className="text-xs font-medium">{(book.ownedFormats ?? []).map((format) => ownedFormatLabels[format]).join(", ")}</p>}
         {shelf && book.tags.length > 0 && <details className="text-xs text-muted-foreground">
@@ -213,6 +218,11 @@ export function BooksPage({ view }: { view: "tracking" | "lists" | "shelf" }) {
 
   function openBook(id: string) {
     setLocation(`/books/${encodeURIComponent(id)}`);
+  }
+
+  function goToBookPage(next: number) {
+    setPage(next);
+    window.scrollTo(0, 0);
   }
 
   return (
@@ -371,9 +381,9 @@ export function BooksPage({ view }: { view: "tracking" | "lists" | "shelf" }) {
               </ul>
             )}
             {pageCount > 1 && <nav aria-label="Book pages" className="flex items-center justify-center gap-4">
-              <Button variant="outline" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</Button>
+              <Button variant="outline" disabled={currentPage === 1} onClick={() => goToBookPage(currentPage - 1)}>Previous</Button>
               <span className="text-sm">{currentPage} / {pageCount}</span>
-              <Button variant="outline" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button>
+              <Button variant="outline" disabled={currentPage === pageCount} onClick={() => goToBookPage(currentPage + 1)}>Next</Button>
             </nav>}
           </>}
           {query.trim().length >= 2 && <BookCatalogResults term={query} delay={400} />}
