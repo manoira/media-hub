@@ -12,10 +12,11 @@ import { MediaCard } from "@/components/media/media-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { RefreshCw, ChevronLeft, MoreHorizontal, PlusCircle } from "lucide-react";
+import { RefreshCw, ChevronLeft, MoreHorizontal, Pencil, PlusCircle } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ListsSectionLayout } from "@/components/lists/lists-section-layout";
 import { AddItemsToListDialog } from "@/components/media/add-items-to-list-dialog";
+import { EditListDialog } from "@/components/lists/edit-list-dialog";
 import { SharedFilterBar, type MediaTypeTab } from "@/components/lists/shared-filter-bar";
 import { useListViewMode } from "@/hooks/use-list-view-mode";
 import { WatchlistListRow } from "@/components/media/watchlist-list-row";
@@ -73,6 +74,7 @@ export function ListDetailPage() {
   const [mediaType, setMediaType] = useState<MediaTypeTab>("all");
   const [sortBy, setSortBy] = useState("title");
   const [addTitlesOpen, setAddTitlesOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
 
   const { data: list, isLoading } = useGetCustomList(listId, {
     query: { enabled: !Number.isNaN(listId), queryKey: getGetCustomListQueryKey(listId) },
@@ -112,7 +114,7 @@ export function ListDetailPage() {
 
   if (isLoading) {
     return (
-      <ListsSectionLayout activeSection="collections" contextTabs={backLink}>
+      <ListsSectionLayout contextTabs={backLink}>
         <div className="space-y-4">
           <Skeleton className="h-10 w-64" />
           <Skeleton className="h-6 w-96" />
@@ -146,7 +148,7 @@ export function ListDetailPage() {
   };
 
   return (
-    <ListsSectionLayout activeSection="collections" contextTabs={backLink}>
+    <ListsSectionLayout contextTabs={backLink}>
       <div className="space-y-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div>
@@ -193,6 +195,13 @@ export function ListDetailPage() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  className="cursor-pointer"
+                  onSelect={() => setEditOpen(true)}
+                >
+                  <Pencil className="mr-2 h-4 w-4" />
+                  Edit list
+                </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <Link href="/lists/new">Create another list</Link>
                 </DropdownMenuItem>
@@ -299,6 +308,7 @@ export function ListDetailPage() {
           listMembershipKeys={listMembershipKeys}
         />
       ) : null}
+      <EditListDialog list={list} open={editOpen} onOpenChange={setEditOpen} />
     </ListsSectionLayout>
   );
 }
