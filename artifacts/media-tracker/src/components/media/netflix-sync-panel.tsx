@@ -1,10 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { AlertTriangle, ChevronDown, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { summarizeTitleEntries } from "@/lib/netflix-sync-display";
 
@@ -70,9 +68,7 @@ async function readSync(mediaType: "movie" | "tv", tmdbId: number): Promise<Sync
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     const message = body && typeof body === "object" && "error" in body ? String(body.error) : `Request failed (${response.status}).`;
-    const error = new Error(message) as Error & { status?: number };
-    error.status = response.status;
-    throw error;
+    throw new Error(message);
   }
   return body as SyncResponse;
 }
@@ -124,9 +120,6 @@ function TitleEntryDetails({ entry }: { entry: SyncEntry }) {
 }
 
 export function NetflixSyncPanel({ mediaType, tmdbId }: { mediaType: "movie" | "tv"; tmdbId: number }) {
-  const [password, setPassword] = useState("");
-  const [loginError, setLoginError] = useState("");
-  const [signingIn, setSigningIn] = useState(false);
   const [entriesOpen, setEntriesOpen] = useState(true);
 
   const sync = useQuery({
@@ -138,31 +131,6 @@ export function NetflixSyncPanel({ mediaType, tmdbId }: { mediaType: "movie" | "
     retry: false,
   });
 
-  async function signIn(event: FormEvent) {
-    event.preventDefault();
-    setSigningIn(true);
-    setLoginError("");
-    try {
-      const response = await fetch("/api/session/login", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json", "x-media-hub-request": "1" },
-        body: JSON.stringify({ password }),
-      });
-      const body = await response.json().catch(() => null);
-      if (!response.ok) {
-        throw new Error(body && typeof body === "object" && "error" in body ? String(body.error) : "Sign-in failed.");
-      }
-      setPassword("");
-      await sync.refetch();
-    } catch (error) {
-      setLoginError(error instanceof Error ? error.message : "Sign-in failed.");
-    } finally {
-      setSigningIn(false);
-    }
-  }
-
-  const status = (sync.error as (Error & { status?: number }) | null)?.status;
   const latestTitleRun = sync.data?.titleRuns[0] ?? null;
   const titleEntries = latestTitleRun?.entries ?? [];
   const summary = summarizeTitleEntries(titleEntries);
@@ -185,24 +153,7 @@ export function NetflixSyncPanel({ mediaType, tmdbId }: { mediaType: "movie" | "
         </p>
       )}
 
-      {sync.isError && status === 401 && (
-        <form className="space-y-3" onSubmit={signIn}>
-          <p className="text-sm">Sign in to see Netflix sync status for this title.</p>
-          <Input
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="Owner password"
-            autoComplete="current-password"
-          />
-          <Button type="submit" disabled={signingIn || password.length === 0}>
-            {signingIn ? "Signing in…" : "Sign in"}
-          </Button>
-          {loginError && <p className="text-sm text-destructive">{loginError}</p>}
-        </form>
-      )}
-
-      {sync.isError && status !== 401 && (
+      {sync.isError && (
         <p className="text-sm text-destructive">{sync.error instanceof Error ? sync.error.message : "Netflix sync status could not be loaded."}</p>
       )}
 

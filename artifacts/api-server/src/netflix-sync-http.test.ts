@@ -201,10 +201,9 @@ describe("Netflix sync reports", () => {
       assert.equal(altOnly.status, 200);
 
       const unauthenticated = await fetch(`${server.url}/api/media/tv/1416/netflix-sync`);
-      assert.equal(unauthenticated.status, 401);
+      assert.equal(unauthenticated.status, 200);
 
-      const tv = await fetch(`${server.url}/api/media/tv/1416/netflix-sync`, { headers: { cookie } });
-      assert.equal(tv.status, 200);
+      const tv = unauthenticated;
       const tvBody = await tv.json() as {
         lastRun: { id: string } | null;
         titleRuns: Array<{ id: string; entries: Array<{ candidate?: { tmdbId: number } }> }>;
@@ -215,13 +214,13 @@ describe("Netflix sync reports", () => {
       assert.equal(tvBody.titleRuns.some((run) => run.id === altOnlyId), false);
       assert.equal(tvBody.titleRuns[0]?.entries[0]?.candidate?.tmdbId, 1416);
 
-      const movie = await fetch(`${server.url}/api/media/movie/603/netflix-sync`, { headers: { cookie } });
+      const movie = await fetch(`${server.url}/api/media/movie/603/netflix-sync`);
       assert.equal(movie.status, 200);
       const movieBody = await movie.json() as { titleRuns: Array<{ id: string }> };
       assert.equal(movieBody.titleRuns.some((run) => run.id === newerId), true);
       assert.equal(movieBody.titleRuns.some((run) => run.id === olderId), false);
 
-      const missing = await fetch(`${server.url}/api/media/tv/424242/netflix-sync`, { headers: { cookie } });
+      const missing = await fetch(`${server.url}/api/media/tv/424242/netflix-sync`);
       assert.equal(missing.status, 200);
       const missingBody = await missing.json() as { lastRun: { id: string } | null; titleRuns: unknown[] };
       assert.equal(missingBody.lastRun?.id, altOnlyId);
@@ -251,7 +250,7 @@ describe("Netflix sync reports", () => {
         })),
       });
       assert.equal(multi.status, 200);
-      const multiTv = await fetch(`${server.url}/api/media/tv/1416/netflix-sync`, { headers: { cookie } });
+      const multiTv = await fetch(`${server.url}/api/media/tv/1416/netflix-sync`);
       const multiBody = await multiTv.json() as {
         titleRuns: Array<{ id: string; entries: Array<{ netflixTitle: string; uncertain: boolean; action: string }> }>;
       };
