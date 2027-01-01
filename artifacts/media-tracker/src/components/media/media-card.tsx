@@ -41,7 +41,7 @@ export function MediaCard({
     <div className={cn("group relative flex flex-col", isDense ? "gap-1" : "gap-2", className)}>
       <div
         className={cn(
-          "relative aspect-[2/3] overflow-hidden bg-muted transition-all duration-300",
+          "overflow-hidden bg-muted transition-all duration-300",
           isDense
             ? "rounded-md border border-border/30 shadow-sm group-hover:border-primary/40"
             : isTracking
@@ -49,6 +49,12 @@ export function MediaCard({
               : "rounded-lg shadow-sm group-hover:shadow-md group-hover:scale-[1.02]",
         )}
       >
+        {isDense && isWatchlistItem && statusConfig && showStatus && (
+          <div className={cn("h-1 w-full", statusConfig.barClass)} title={statusConfig.label}>
+            <span className="sr-only">{statusConfig.label}</span>
+          </div>
+        )}
+        <div className="relative aspect-[2/3]">
         <Link href={detailHref} className="absolute inset-0 z-0 block" title={item.title}>
           {imageUrl ? (
             <img
@@ -72,17 +78,14 @@ export function MediaCard({
           )}
         </Link>
 
-        {isWatchlistItem && statusConfig && showStatus && (
+        {isWatchlistItem && statusConfig && showStatus && !isDense && (
           <Badge
             className={cn(
-              "pointer-events-none absolute z-10 uppercase tracking-wide shadow-lg",
-              isDense
-                ? "left-1 top-1 px-1 py-0 text-[8px] leading-tight"
-                : "left-3 top-3 text-[11px]",
+              "pointer-events-none absolute left-3 top-3 z-10 text-[11px] uppercase tracking-wide shadow-lg",
               statusConfig.badgeClass,
             )}
           >
-            {isDense ? statusConfig.label.slice(0, 1) : statusConfig.label}
+            {statusConfig.label}
           </Badge>
         )}
         {!isWatchlistItem && showStatus && !isDense && (
@@ -138,6 +141,7 @@ export function MediaCard({
             )}
           </>
         )}
+        </div>
       </div>
 
       {!isDense && (

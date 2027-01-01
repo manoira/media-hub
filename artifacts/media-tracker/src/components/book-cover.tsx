@@ -84,21 +84,24 @@ export const readingStatusLabels = {
   read: "Read",
 } as const;
 
-const readingStatusStyles: Record<ReadingStatus, { badgeClass: string; color: string; hoverClass: string; icon: LucideIcon }> = {
+const readingStatusStyles: Record<ReadingStatus, { badgeClass: string; barClass: string; color: string; hoverClass: string; icon: LucideIcon }> = {
   "want-to-read": {
     badgeClass: "bg-amber-500 text-white border-0 shadow-md",
+    barClass: "bg-amber-500",
     color: "text-amber-500",
     hoverClass: "hover:scale-105 hover:border-amber-400/60 hover:shadow-md hover:bg-black/90",
     icon: BookmarkPlus,
   },
   reading: {
     badgeClass: "bg-blue-500 text-white border-0 shadow-md",
+    barClass: "bg-blue-500",
     color: "text-blue-500",
     hoverClass: "hover:scale-105 hover:border-blue-400/60 hover:shadow-md hover:bg-black/90",
     icon: Eye,
   },
   read: {
     badgeClass: "bg-green-500 text-white border-0 shadow-md",
+    barClass: "bg-green-500",
     color: "text-green-500",
     hoverClass: "hover:scale-105 hover:border-green-400/60 hover:shadow-md hover:bg-black/90",
     icon: BookmarkCheck,
@@ -226,26 +229,40 @@ function RemoveSavedBookButton({ book, onRemove, pending }: { book: LibraryBookC
   );
 }
 
-export function BookCoverWithStatus({ book, children, showOwnership = false, onRemove, removePending = false }: {
-  book: LibraryBookCard; children: ReactNode; showOwnership?: boolean; onRemove?: () => void; removePending?: boolean;
+export function BookCoverWithStatus({ book, children, showOwnership = false, onRemove, removePending = false, statusOnHover = false, dense = false }: {
+  book: LibraryBookCard; children: ReactNode; showOwnership?: boolean; onRemove?: () => void; removePending?: boolean; statusOnHover?: boolean; dense?: boolean;
 }) {
   const config = readingStatusStyles[book.status];
   return (
-    <div className="group relative">
-      {children}
-      <Badge className={cn("pointer-events-none absolute left-2 top-2 z-10 px-1.5 py-0.5 text-[10px] shadow-lg", config.badgeClass)}>
-        {readingStatusLabels[book.status]}
-      </Badge>
-      {showOwnership && <OwnedStar book={book} />}
-      {onRemove && <RemoveSavedBookButton book={book} onRemove={onRemove} pending={removePending} />}
-      <div className="absolute bottom-2 right-2 z-20">
-        <BookStatusMenu book={book} />
+    <div className="group">
+      {dense && (
+        <div className={cn("h-1 w-full", config.barClass)} title={readingStatusLabels[book.status]}>
+          <span className="sr-only">{readingStatusLabels[book.status]}</span>
+        </div>
+      )}
+      <div className="relative">
+        {children}
+        {!dense && (
+          <Badge className={cn("pointer-events-none absolute left-2 top-2 z-10 px-1.5 py-0.5 text-[10px] shadow-lg", config.badgeClass)}>
+            {readingStatusLabels[book.status]}
+          </Badge>
+        )}
+        {showOwnership && <OwnedStar book={book} />}
+        {onRemove && <RemoveSavedBookButton book={book} onRemove={onRemove} pending={removePending} />}
+        <div className={cn(
+          "absolute bottom-2 right-2 z-20",
+          statusOnHover && (dense
+            ? "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+            : "transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:has-[button:focus-visible]:opacity-100 [@media(hover:hover)]:has-[[data-state=open]]:opacity-100"),
+        )}>
+          <BookStatusMenu book={book} />
+        </div>
       </div>
     </div>
   );
 }
 
-export function BookCover({ book, compact = false }: { book: LibraryBookCard; compact?: boolean }) {
+export function BookCover({ book, compact = false, hoverScale = false }: { book: LibraryBookCard; compact?: boolean; hoverScale?: boolean }) {
   const [failedSources, setFailedSources] = useState<string[]>([]);
   const element = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
@@ -276,7 +293,7 @@ export function BookCover({ book, compact = false }: { book: LibraryBookCard; co
       {!compact && <BookOpen aria-hidden="true" className="size-6 shrink-0 text-primary" />}
       {(!compact || !src) && <span className={compact ? "line-clamp-4 font-serif text-[9px] leading-tight" : "line-clamp-6 font-serif text-lg leading-tight"}>{book.title}</span>}
       {!compact && bookAuthor(book) && <span className="line-clamp-2 text-xs text-muted-foreground">{bookAuthor(book)}</span>}
-      {src && <img alt="" className="absolute inset-0 size-full object-cover" decoding="async" loading={compact ? "eager" : "lazy"}
+      {src && <img alt="" className={cn("absolute inset-0 size-full object-cover", hoverScale && "transition-transform duration-300 group-hover:scale-105")} decoding="async" loading={compact ? "eager" : "lazy"}
         onLoad={(event) => { if (event.currentTarget.naturalWidth <= 1 || event.currentTarget.naturalHeight <= 1) setFailedSources((current) => [...current, src]); }}
         onError={() => setFailedSources((current) => [...current, src])} src={src} />}
     </div>
