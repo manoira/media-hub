@@ -17,6 +17,7 @@ import { filterUntracked, useWatchlistIndex } from "@/hooks/use-watchlist-index"
 import { UserReviewPanel } from "@/components/media/user-review-panel";
 import { UserTagsPanel } from "@/components/media/user-tags-panel";
 import { AddToListMenu } from "@/components/media/add-to-list-menu";
+import { NetflixSyncPanel } from "@/components/media/netflix-sync-panel";
 
 export function MediaDetail() {
   const { mediaType, tmdbId } = useParams();
@@ -132,6 +133,8 @@ export function MediaDetail() {
             <h2 className="text-2xl font-semibold mb-4">Overview</h2>
             <p className="text-lg text-muted-foreground leading-relaxed">{details.overview}</p>
           </section>
+
+          <NetflixSyncPanel mediaType={type} tmdbId={id} />
 
           <UserReviewPanel
             mediaType={type}

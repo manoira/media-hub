@@ -26,3 +26,4 @@ export * from "./notifications";
 export * from "./sync";
 export * from "./tmdb-cache";
 export * from "./book-library";
+export * from "./netflix-sync";
