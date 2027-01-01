@@ -41,8 +41,7 @@ router.post("/integrations/netflix/sync-runs", async (req, res): Promise<void> =
 });
 
 router.get("/media/:mediaType/:tmdbId/netflix-sync", async (req, res): Promise<void> => {
-  res.set("Cache-Control", "private, no-store");
-  if (!(await requireOwnerSession(req, res))) return;
+  res.set("Cache-Control", "no-store");
   const params = parseMediaParams(String(req.params.mediaType), String(req.params.tmdbId));
   if (!params) {
     res.status(400).json({ error: "Use media type movie or tv and a positive TMDB id." });
