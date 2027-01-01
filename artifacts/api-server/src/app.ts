@@ -47,6 +47,15 @@ app.use(cors({
   credentials: true,
 }));
 app.use("/api/books/import", express.json({ limit: "5mb" }));
+app.use("/api/integrations/netflix/sync-runs", (req, res, next) => {
+  express.json({ limit: "3mb" })(req, res, (error) => {
+    if (!error) { next(); return; }
+    const tooLarge = typeof error === "object" && error && "type" in error && (error as { type?: string }).type === "entity.too.large";
+    res.status(tooLarge ? 413 : 400).json({
+      error: tooLarge ? "The Netflix sync report is too large." : "The Netflix sync report could not be read.",
+    });
+  });
+});
 app.use("/api/books/:bookId/cover", (req, res, next) => {
   if (req.method !== "POST") { next(); return; }
   const type = String(req.headers["content-type"] ?? "");
