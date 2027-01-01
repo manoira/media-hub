@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  useGetWatchlist,
-  getGetWatchlistQueryKey,
   useAddCustomListItem,
   getGetCustomListQueryKey,
   useSearchMedia,
   getSearchMediaQueryKey,
-  type WatchlistItem,
-  type MediaItem,
+  useGetWatchlist,
+  getGetWatchlistQueryKey,
 } from "@workspace/api-client-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -15,27 +13,39 @@ import { Badge } from "@/components/ui/badge";
 import { Search, Plus, Loader2, X } from "lucide-react";
 import { matchesWatchlistQuery } from "@/lib/watchlist-filters";
 import { WATCHLIST_STATUS_BY_VALUE } from "@/lib/watchlist-status";
-import { getTmdbImageUrl } from "@/lib/utils";
+import { getTmdbImageUrl, cn } from "@/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { cn } from "@/lib/utils";
-
-type AddMode = "tracked" | "discover";
+import { useWatchlistIndex } from "@/hooks/use-watchlist-index";
 
 interface AddItemsToListPanelProps {
   listId: number;
   listMembershipKeys: Set<string>;
+  /** Drop outer card chrome when embedded in a dialog. */
+  embedded?: boolean;
 }
+
+type UnifiedCandidate = {
+  key: string;
+  tmdbId: number;
+  mediaType: "movie" | "tv";
+  title: string;
+  posterPath: string | null;
+  releaseDate: string | null;
+  voteAverage: number | null;
+  watchlistId?: number;
+  status?: string;
+};
 
 function mediaKey(mediaType: string, tmdbId: number) {
   return `${mediaType}:${tmdbId}`;
 }
 
-export function AddItemsToListPanel({ listId, listMembershipKeys }: AddItemsToListPanelProps) {
-  const [mode, setMode] = useState<AddMode>("tracked");
+export function AddItemsToListPanel({ listId, listMembershipKeys, embedded = false }: AddItemsToListPanelProps) {
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const queryClient = useQueryClient();
+  const { getEntry } = useWatchlistIndex();
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query), 400);
@@ -50,7 +60,7 @@ export function AddItemsToListPanel({ listId, listMembershipKeys }: AddItemsToLi
     { query: debouncedQuery },
     {
       query: {
-        enabled: mode === "discover" && debouncedQuery.trim().length > 0,
+        enabled: debouncedQuery.trim().length > 0,
         queryKey: getSearchMediaQueryKey({ query: debouncedQuery }),
       },
     },
@@ -58,33 +68,69 @@ export function AddItemsToListPanel({ listId, listMembershipKeys }: AddItemsToLi
 
   const addItem = useAddCustomListItem();
 
-  const trackedCandidates = useMemo(() => {
-    if (!watchlist || !query.trim()) return [];
-    return watchlist
-      .filter(item => !listMembershipKeys.has(mediaKey(item.mediaType, item.tmdbId)))
-      .filter(item => matchesWatchlistQuery(item.title, query))
-      .slice(0, 12);
-  }, [watchlist, query, listMembershipKeys]);
+  const candidates = useMemo(() => {
+    const trimmed = query.trim();
+    if (!trimmed) return [] as UnifiedCandidate[];
 
-  const discoverCandidates = useMemo(() => {
-    if (!searchResults?.results || !debouncedQuery.trim()) return [];
-    return searchResults.results
-      .filter(item => !listMembershipKeys.has(mediaKey(item.mediaType, item.tmdbId)))
-      .slice(0, 12);
-  }, [searchResults, debouncedQuery, listMembershipKeys]);
+    const byKey = new Map<string, UnifiedCandidate>();
+
+    for (const item of watchlist ?? []) {
+      if (!matchesWatchlistQuery(item.title, trimmed)) continue;
+      const key = mediaKey(item.mediaType, item.tmdbId);
+      if (listMembershipKeys.has(key)) continue;
+      byKey.set(key, {
+        key,
+        tmdbId: item.tmdbId,
+        mediaType: item.mediaType as "movie" | "tv",
+        title: item.title,
+        posterPath: item.posterPath ?? null,
+        releaseDate: item.releaseDate ?? null,
+        voteAverage: item.voteAverage ?? null,
+        watchlistId: item.id,
+        status: item.status,
+      });
+    }
+
+    for (const item of searchResults?.results ?? []) {
+      const key = mediaKey(item.mediaType, item.tmdbId);
+      if (listMembershipKeys.has(key)) continue;
+      const tracked = getEntry(item.mediaType as "movie" | "tv", item.tmdbId);
+      const existing = byKey.get(key);
+      if (existing) {
+        if (!existing.status && tracked) {
+          existing.watchlistId = tracked.id;
+          existing.status = tracked.status;
+        }
+        continue;
+      }
+      byKey.set(key, {
+        key,
+        tmdbId: item.tmdbId,
+        mediaType: item.mediaType as "movie" | "tv",
+        title: item.title,
+        posterPath: item.posterPath ?? null,
+        releaseDate: item.releaseDate ?? null,
+        voteAverage: item.voteAverage ?? null,
+        watchlistId: tracked?.id,
+        status: tracked?.status,
+      });
+    }
+
+    return Array.from(byKey.values()).slice(0, 16);
+  }, [watchlist, searchResults, query, listMembershipKeys, getEntry]);
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getGetCustomListQueryKey(listId) });
   };
 
-  const handleAddTracked = (watchlistId: number) => {
-    addItem.mutate(
-      { id: listId, data: { watchlistId } },
-      { onSuccess: invalidate },
-    );
-  };
-
-  const handleAddDiscover = (item: MediaItem) => {
+  const handleAdd = (item: UnifiedCandidate) => {
+    if (item.watchlistId != null) {
+      addItem.mutate(
+        { id: listId, data: { watchlistId: item.watchlistId } },
+        { onSuccess: invalidate },
+      );
+      return;
+    }
     addItem.mutate(
       {
         id: listId,
@@ -92,57 +138,41 @@ export function AddItemsToListPanel({ listId, listMembershipKeys }: AddItemsToLi
           tmdbId: item.tmdbId,
           mediaType: item.mediaType,
           title: item.title,
-          posterPath: item.posterPath ?? null,
-          releaseDate: item.releaseDate ?? null,
-          voteAverage: item.voteAverage ?? null,
+          posterPath: item.posterPath,
+          releaseDate: item.releaseDate,
+          voteAverage: item.voteAverage,
         },
       },
       { onSuccess: invalidate },
     );
   };
 
-  const isLoading = mode === "tracked" ? watchlistLoading : searchLoading;
-  const candidates = mode === "tracked" ? trackedCandidates : discoverCandidates;
+  const isLoading =
+    (watchlistLoading || searchLoading) && query.trim().length > 0;
 
   return (
-    <section className="rounded-xl border border-border/50 bg-card/30 p-5 space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">Add titles</h2>
-        <p className="text-sm text-muted-foreground mt-1">
-          From My List — keeps your watch status. From Discover — adds without tracking
-          (won&apos;t appear on My List until you add it there).
-        </p>
-      </div>
+    <div className={cn("space-y-4", !embedded && "rounded-xl border border-border/50 bg-card/30 p-5")}>
+      {!embedded ? (
+        <div>
+          <h2 className="text-lg font-semibold">Add titles</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Search your library and TMDB. Titles you already track show their watch status.
+          </p>
+        </div>
+      ) : null}
 
-      <div className="flex bg-muted rounded-lg p-1 w-fit">
-        <Button
-          type="button"
-          variant={mode === "tracked" ? "default" : "ghost"}
-          size="sm"
-          onClick={() => setMode("tracked")}
-        >
-          My List
-        </Button>
-        <Button
-          type="button"
-          variant={mode === "discover" ? "default" : "ghost"}
-          size="sm"
-          onClick={() => setMode("discover")}
-        >
-          Discover
-        </Button>
-      </div>
-
-      <div className="relative max-w-md">
+      <div className="relative">
         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
         <Input
           type="search"
-          placeholder={mode === "tracked" ? "Search My List..." : "Search movies & TV..."}
+          placeholder="Search movies & TV..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           className="pl-8 pr-8"
+          autoComplete="off"
+          autoFocus={embedded}
         />
-        {query && (
+        {query ? (
           <button
             type="button"
             onClick={() => setQuery("")}
@@ -151,157 +181,84 @@ export function AddItemsToListPanel({ listId, listMembershipKeys }: AddItemsToLi
           >
             <X className="h-4 w-4" />
           </button>
-        )}
+        ) : null}
       </div>
 
-      {isLoading && query.trim() && (
-        <p className="text-sm text-muted-foreground">Searching...</p>
-      )}
+      {isLoading ? <p className="text-sm text-muted-foreground">Searching...</p> : null}
 
-      {!isLoading && query.trim() && candidates.length === 0 && (
+      {!isLoading && query.trim() && candidates.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           No matches found, or they are already in this list.
         </p>
-      )}
+      ) : null}
 
-      {candidates.length > 0 && (
-        <ul className="divide-y divide-border/50 rounded-lg border border-border/50 overflow-hidden">
-          {mode === "tracked"
-            ? trackedCandidates.map(item => (
-                <TrackedSearchRow
-                  key={item.id}
-                  item={item}
-                  isAdding={addItem.isPending}
-                  onAdd={() => handleAddTracked(item.id)}
-                />
-              ))
-            : discoverCandidates.map(item => (
-                <DiscoverSearchRow
-                  key={mediaKey(item.mediaType, item.tmdbId)}
-                  item={item}
-                  isAdding={addItem.isPending}
-                  onAdd={() => handleAddDiscover(item)}
-                />
-              ))}
+      {candidates.length > 0 ? (
+        <ul className="max-h-[50vh] overflow-y-auto divide-y divide-border/50 rounded-lg border border-border/50">
+          {candidates.map((item) => (
+            <UnifiedSearchRow
+              key={item.key}
+              item={item}
+              isAdding={addItem.isPending}
+              onAdd={() => handleAdd(item)}
+            />
+          ))}
         </ul>
-      )}
-    </section>
+      ) : null}
+    </div>
   );
 }
 
-function TrackedSearchRow({
+function UnifiedSearchRow({
   item,
   isAdding,
   onAdd,
 }: {
-  item: WatchlistItem;
+  item: UnifiedCandidate;
   isAdding: boolean;
   onAdd: () => void;
 }) {
   const posterUrl = getTmdbImageUrl(item.posterPath, "poster");
-  const statusConfig = WATCHLIST_STATUS_BY_VALUE[item.status];
+  const statusConfig = item.status ? WATCHLIST_STATUS_BY_VALUE[item.status as keyof typeof WATCHLIST_STATUS_BY_VALUE] : null;
 
   return (
-    <SearchResultRow
-      title={item.title}
-      mediaType={item.mediaType}
-      tmdbId={item.tmdbId}
-      posterUrl={posterUrl}
-      subtitle={
-        <>
-          {statusConfig && (
-            <Badge variant="outline" className={cn("text-[10px] px-1.5 py-0", statusConfig.badgeClass)}>
+    <li className="flex items-center gap-3 bg-background/50 p-3 transition-colors hover:bg-muted/30">
+      <Link href={`/media/${item.mediaType}/${item.tmdbId}`} className="shrink-0">
+        {posterUrl ? (
+          <img
+            src={posterUrl}
+            alt=""
+            className="h-14 w-10 rounded object-cover bg-muted"
+            loading="lazy"
+          />
+        ) : (
+          <div className="flex h-14 w-10 items-center justify-center rounded bg-muted p-1 text-center text-[10px] text-muted-foreground">
+            {item.title.slice(0, 8)}
+          </div>
+        )}
+      </Link>
+
+      <div className="min-w-0 flex-1">
+        <Link
+          href={`/media/${item.mediaType}/${item.tmdbId}`}
+          className="block truncate text-sm font-medium hover:text-primary"
+        >
+          {item.title}
+        </Link>
+        <div className="mt-0.5 flex flex-wrap items-center gap-2">
+          {statusConfig ? (
+            <Badge variant="outline" className={cn("px-1.5 py-0 text-[10px]", statusConfig.badgeClass)}>
               {statusConfig.label}
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+              Not tracked
             </Badge>
           )}
           <span className="text-xs text-muted-foreground">
             {item.mediaType === "movie" ? "Movie" : "TV"}
             {item.releaseDate ? ` · ${item.releaseDate.slice(0, 4)}` : ""}
           </span>
-        </>
-      }
-      isAdding={isAdding}
-      onAdd={onAdd}
-    />
-  );
-}
-
-function DiscoverSearchRow({
-  item,
-  isAdding,
-  onAdd,
-}: {
-  item: MediaItem;
-  isAdding: boolean;
-  onAdd: () => void;
-}) {
-  const posterUrl = getTmdbImageUrl(item.posterPath, "poster");
-
-  return (
-    <SearchResultRow
-      title={item.title}
-      mediaType={item.mediaType}
-      tmdbId={item.tmdbId}
-      posterUrl={posterUrl}
-      subtitle={
-        <>
-          <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-            Not tracked
-          </Badge>
-          <span className="text-xs text-muted-foreground">
-            {item.mediaType === "movie" ? "Movie" : "TV"}
-            {item.releaseDate ? ` · ${item.releaseDate.slice(0, 4)}` : ""}
-          </span>
-        </>
-      }
-      isAdding={isAdding}
-      onAdd={onAdd}
-    />
-  );
-}
-
-function SearchResultRow({
-  title,
-  mediaType,
-  tmdbId,
-  posterUrl,
-  subtitle,
-  isAdding,
-  onAdd,
-}: {
-  title: string;
-  mediaType: string;
-  tmdbId: number;
-  posterUrl: string | null;
-  subtitle: React.ReactNode;
-  isAdding: boolean;
-  onAdd: () => void;
-}) {
-  return (
-    <li className="flex items-center gap-3 p-3 bg-background/50 hover:bg-muted/30 transition-colors">
-      <Link href={`/media/${mediaType}/${tmdbId}`} className="shrink-0">
-        {posterUrl ? (
-          <img
-            src={posterUrl}
-            alt=""
-            className="w-10 h-14 object-cover rounded bg-muted"
-            loading="lazy"
-          />
-        ) : (
-          <div className="w-10 h-14 rounded bg-muted flex items-center justify-center text-[10px] text-muted-foreground text-center p-1">
-            {title.slice(0, 8)}
-          </div>
-        )}
-      </Link>
-
-      <div className="flex-1 min-w-0">
-        <Link
-          href={`/media/${mediaType}/${tmdbId}`}
-          className="font-medium text-sm truncate block hover:text-primary"
-        >
-          {title}
-        </Link>
-        <div className="flex items-center gap-2 mt-0.5 flex-wrap">{subtitle}</div>
+        </div>
       </div>
 
       <Button
@@ -311,7 +268,7 @@ function SearchResultRow({
         disabled={isAdding}
         onClick={onAdd}
       >
-        {isAdding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+        {isAdding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
         Add
       </Button>
     </li>

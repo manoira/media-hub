@@ -13,6 +13,7 @@ export type WatchlistStatusConfig = {
   label: string;
   color: string;
   badgeClass: string;
+  barClass: string;
   cardBorderClass: string;
   cardTextClass: string;
   buttonBg: string;
@@ -32,6 +33,7 @@ export const WATCHLIST_STATUS_OPTIONS: WatchlistStatusConfig[] = [
     label: "Want to Watch",
     color: "text-amber-500",
     badgeClass: "bg-amber-500 text-white border-0 shadow-md",
+    barClass: "bg-amber-500",
     cardBorderClass: "hover:border-amber-500/50",
     cardTextClass: "text-amber-500",
     buttonBg: "bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/30",
@@ -44,6 +46,7 @@ export const WATCHLIST_STATUS_OPTIONS: WatchlistStatusConfig[] = [
     label: "Watching",
     color: "text-blue-500",
     badgeClass: "bg-blue-500 text-white border-0 shadow-md",
+    barClass: "bg-blue-500",
     cardBorderClass: "hover:border-blue-500/50",
     cardTextClass: "text-blue-500",
     buttonBg: "bg-blue-500/10 hover:bg-blue-500/20 border-blue-500/30",
@@ -56,6 +59,7 @@ export const WATCHLIST_STATUS_OPTIONS: WatchlistStatusConfig[] = [
     label: "Waiting",
     color: "text-cyan-500",
     badgeClass: "bg-cyan-500 text-white border-0 shadow-md",
+    barClass: "bg-cyan-500",
     cardBorderClass: "hover:border-cyan-500/50",
     cardTextClass: "text-cyan-500",
     buttonBg: "bg-cyan-500/10 hover:bg-cyan-500/20 border-cyan-500/30",
@@ -68,6 +72,7 @@ export const WATCHLIST_STATUS_OPTIONS: WatchlistStatusConfig[] = [
     label: "Watched",
     color: "text-green-500",
     badgeClass: "bg-green-500 text-white border-0 shadow-md",
+    barClass: "bg-green-500",
     cardBorderClass: "hover:border-green-500/50",
     cardTextClass: "text-green-500",
     buttonBg: "bg-green-500/10 hover:bg-green-500/20 border-green-500/30",
@@ -80,6 +85,7 @@ export const WATCHLIST_STATUS_OPTIONS: WatchlistStatusConfig[] = [
     label: "Unsure",
     color: "text-purple-500",
     badgeClass: "bg-purple-500 text-white border-0 shadow-md",
+    barClass: "bg-purple-500",
     cardBorderClass: "hover:border-purple-500/50",
     cardTextClass: "text-purple-500",
     buttonBg: "bg-purple-500/10 hover:bg-purple-500/20 border-purple-500/30",

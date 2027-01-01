@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "wouter";
 import type { CustomListSummary } from "@workspace/api-client-react";
 import { Badge } from "@/components/ui/badge";
@@ -9,9 +10,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { EditListDialog } from "@/components/lists/edit-list-dialog";
 import { getTmdbImageUrl } from "@/lib/utils";
 import { cn } from "@/lib/utils";
-import { MoreHorizontal, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 
 function listKindLabel(kind: string, smartMode?: string | null) {
   if (kind === "manual") return "Manual";
@@ -26,6 +28,7 @@ interface ListCollectionCardProps {
 }
 
 export function ListCollectionCard({ list, onDelete, className }: ListCollectionCardProps) {
+  const [editOpen, setEditOpen] = useState(false);
   const posters = list.previewPosters ?? [];
   const slots = Array.from({ length: 4 }, (_, i) => posters[i] ?? null);
 
@@ -37,14 +40,15 @@ export function ListCollectionCard({ list, onDelete, className }: ListCollection
       )}
     >
       <Link href={`/lists/${list.id}`} className="relative block">
-        <div className="grid aspect-video grid-cols-2 gap-0.5 bg-black">
+        {/* Wider than video so cards stay shorter in height for a denser overview. */}
+        <div className="grid aspect-[5/2] grid-cols-2 gap-0.5 bg-black sm:aspect-[3/1]">
           {slots.map((poster, i) => (
             <div key={i} className="relative overflow-hidden bg-muted">
               {poster ? (
                 <img
                   src={getTmdbImageUrl(poster, "poster") ?? undefined}
                   alt=""
-                  className="h-full w-full object-cover opacity-80 transition-opacity group-hover:opacity-60"
+                  className="h-full w-full object-cover object-center opacity-80 transition-opacity group-hover:opacity-60"
                   loading="lazy"
                 />
               ) : (
@@ -54,10 +58,10 @@ export function ListCollectionCard({ list, onDelete, className }: ListCollection
           ))}
         </div>
 
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 p-5">
-          <div className="mb-1 flex items-center gap-2">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 space-y-0.5 p-3 sm:p-3.5">
+          <div className="flex items-center gap-2">
             <Badge variant="secondary" className="text-[9px]">
               {listKindLabel(list.kind, list.smartMode)}
             </Badge>
@@ -65,23 +69,23 @@ export function ListCollectionCard({ list, onDelete, className }: ListCollection
               Updated {new Date(list.updatedAt).toLocaleDateString()}
             </span>
           </div>
-          <h3 className="text-xl font-bold tracking-tight text-white group-hover:text-primary transition-colors">
+          <h3 className="text-base font-bold tracking-tight text-white transition-colors group-hover:text-primary sm:text-lg">
             {list.name}
           </h3>
-          <p className="text-sm text-gray-300">
+          <p className="text-xs text-gray-300 sm:text-sm">
             {list.itemCount} title{list.itemCount === 1 ? "" : "s"}
           </p>
         </div>
       </Link>
 
-      <div className="absolute right-3 top-3 z-10">
+      <div className="absolute right-2 top-2 z-10">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
               size="icon"
               variant="secondary"
-              className="h-9 w-9 rounded-full bg-black/40 backdrop-blur-md opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+              className="h-8 w-8 rounded-full bg-black/40 opacity-100 backdrop-blur-md sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
               aria-label={`Actions for ${list.name}`}
               onClick={(e) => e.stopPropagation()}
             >
@@ -91,6 +95,13 @@ export function ListCollectionCard({ list, onDelete, className }: ListCollection
           <DropdownMenuContent align="end">
             <DropdownMenuItem asChild>
               <Link href={`/lists/${list.id}`}>Open list</Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="cursor-pointer"
+              onSelect={() => setEditOpen(true)}
+            >
+              <Pencil className="mr-2 h-4 w-4" />
+              Edit list
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -103,6 +114,8 @@ export function ListCollectionCard({ list, onDelete, className }: ListCollection
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      <EditListDialog list={list} open={editOpen} onOpenChange={setEditOpen} />
     </div>
   );
 }

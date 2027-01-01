@@ -1,13 +1,17 @@
 import { useCallback, useSyncExternalStore } from "react";
 
-export type ListViewMode = "grid" | "list";
+export type ListViewMode = "grid" | "list" | "dense";
 
 const STORAGE_KEY = "media-hub:list-view-mode";
 const listeners = new Set<() => void>();
 
+function parseViewMode(value: string | null): ListViewMode {
+  if (value === "list" || value === "dense" || value === "grid") return value;
+  return "grid";
+}
+
 function getSnapshot(): ListViewMode {
-  const stored = localStorage.getItem(STORAGE_KEY);
-  return stored === "list" ? "list" : "grid";
+  return parseViewMode(localStorage.getItem(STORAGE_KEY));
 }
 
 function subscribe(onChange: () => void) {

@@ -17,6 +17,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useWatchlistIndex } from "@/hooks/use-watchlist-index";
 import {
@@ -29,9 +35,12 @@ interface QuickAddButtonProps {
   mediaType: "movie" | "tv";
   tmdbId: number;
   className?: string;
+  statusOnly?: boolean;
+  /** Larger, higher-contrast trigger for dense overview cards. */
+  dense?: boolean;
 }
 
-export function QuickAddButton({ mediaType, tmdbId, className }: QuickAddButtonProps) {
+export function QuickAddButton({ mediaType, tmdbId, className, statusOnly = false, dense = false }: QuickAddButtonProps) {
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
   const { getEntry } = useWatchlistIndex();
@@ -74,14 +83,16 @@ export function QuickAddButton({ mediaType, tmdbId, className }: QuickAddButtonP
   const Icon = activeConfig?.icon ?? BookmarkPlus;
   const iconColor = activeConfig?.color ?? "text-white";
   const hoverClass = activeConfig?.quickAddHoverClass ?? QUICK_ADD_DEFAULT_HOVER;
+  const triggerLabel = statusOnly ? "Change status" : "Add to list";
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenu open={open} onOpenChange={setOpen} modal={!statusOnly}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          title="Add to list"
-          onClick={(e) => {
+          title={triggerLabel}
+          aria-label={triggerLabel}
+          onClick={statusOnly ? undefined : (e) => {
             e.preventDefault();
             e.stopPropagation();
             setOpen((v) => !v);
@@ -89,55 +100,79 @@ export function QuickAddButton({ mediaType, tmdbId, className }: QuickAddButtonP
           onPointerDown={(e) => e.stopPropagation()}
           disabled={isPending}
           className={cn(
-            "flex items-center gap-0.5 rounded-lg px-2 py-1.5 text-xs font-semibold transition-all",
-            "bg-black/70 backdrop-blur-sm border border-white/10",
+            "flex items-center font-semibold transition-all",
+            dense
+              ? "h-8 w-8 justify-center rounded-md border border-white/35 bg-black/90 p-0 shadow-md backdrop-blur-sm"
+              : "gap-0.5 rounded-lg border border-white/10 bg-black/70 px-2 py-1.5 text-xs backdrop-blur-sm",
             hoverClass,
             className,
           )}
         >
           {isPending ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
+            <Loader2 className={cn("animate-spin text-white", dense ? "h-3 w-3" : "h-3.5 w-3.5")} />
           ) : (
-            <Icon className={cn("w-3.5 h-3.5", iconColor)} />
+            <Icon className={cn(dense ? "h-3 w-3 drop-shadow" : "h-3.5 w-3.5", iconColor)} />
           )}
-          <ChevronDown className="w-2.5 h-2.5 text-white/60 ml-0.5" />
+          {!dense && <ChevronDown className="ml-0.5 h-2.5 w-2.5 text-white/60" />}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
         side="top"
-        className="w-44 z-50"
+        className="z-50 min-w-0 w-auto p-1.5"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
       >
-        {WATCHLIST_STATUS_OPTIONS.map((opt) => {
-          const OptionIcon = opt.icon;
-          return (
-            <DropdownMenuItem
-              key={opt.value}
-              onSelect={() => handleSelect(opt.value)}
-              onPointerDown={(e) => e.stopPropagation()}
-              className={cn("cursor-pointer", currentStatus === opt.value && "bg-muted")}
-            >
-              <OptionIcon className={cn("w-4 h-4 mr-2", opt.color)} />
-              {opt.label}
-              {currentStatus === opt.value && (
-                <span className="ml-auto text-[10px] text-muted-foreground">✓</span>
-              )}
-            </DropdownMenuItem>
-          );
-        })}
-        {currentStatus && (
+        <TooltipProvider delayDuration={200}>
+          <div className="flex items-center gap-0.5" role="group" aria-label="Watch status">
+            {WATCHLIST_STATUS_OPTIONS.map((opt) => {
+              const OptionIcon = opt.icon;
+              const selected = currentStatus === opt.value;
+              return (
+                <Tooltip key={opt.value}>
+                  <TooltipTrigger asChild>
+                    <DropdownMenuItem
+                      onSelect={() => handleSelect(opt.value)}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      title={opt.label}
+                      aria-label={opt.label}
+                      aria-checked={selected}
+                      role="menuitemradio"
+                      className={cn(
+                        "h-8 w-8 cursor-pointer justify-center rounded-md p-0",
+                        selected && "bg-muted ring-1 ring-border",
+                      )}
+                    >
+                      <OptionIcon className={cn("h-4 w-4", opt.color)} aria-hidden="true" />
+                      <span className="sr-only">{opt.label}</span>
+                    </DropdownMenuItem>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">{opt.label}</TooltipContent>
+                </Tooltip>
+              );
+            })}
+          </div>
+        </TooltipProvider>
+        {currentStatus && !statusOnly && (
           <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={() => handleSelect(null)}
-              onPointerDown={(e) => e.stopPropagation()}
-              className="cursor-pointer text-destructive focus:text-destructive"
-            >
-              <EyeOff className="w-4 h-4 mr-2" />
-              Remove from List
-            </DropdownMenuItem>
+            <DropdownMenuSeparator className="my-1" />
+            <TooltipProvider delayDuration={200}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuItem
+                    onSelect={() => handleSelect(null)}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    title="Remove from list"
+                    aria-label="Remove from list"
+                    className="h-8 cursor-pointer justify-center rounded-md p-0 text-destructive focus:text-destructive"
+                  >
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    <span className="sr-only">Remove from list</span>
+                  </DropdownMenuItem>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Remove from list</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           </>
         )}
       </DropdownMenuContent>

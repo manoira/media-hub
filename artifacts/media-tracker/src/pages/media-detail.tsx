@@ -17,6 +17,7 @@ import { filterUntracked, useWatchlistIndex } from "@/hooks/use-watchlist-index"
 import { UserReviewPanel } from "@/components/media/user-review-panel";
 import { UserTagsPanel } from "@/components/media/user-tags-panel";
 import { AddToListMenu } from "@/components/media/add-to-list-menu";
+import { NetflixSyncPanel } from "@/components/media/netflix-sync-panel";
 
 export function MediaDetail() {
   const { mediaType, tmdbId } = useParams();
@@ -24,7 +25,7 @@ export function MediaDetail() {
   const type = mediaType as "movie" | "tv";
 
   const { data: details, isLoading: isLoadingDetails, isError: detailsError } = useGetMediaDetails(type, id, {
-    query: { enabled: !!id && !!type, queryKey: getGetMediaDetailsQueryKey(type, id) }
+    query: { enabled: !!id && !!type, refetchOnMount: true, staleTime: 0, queryKey: getGetMediaDetailsQueryKey(type, id) }
   });
 
   const { data: credits } = useGetMediaCredits(type, id, {
@@ -133,6 +134,8 @@ export function MediaDetail() {
             <p className="text-lg text-muted-foreground leading-relaxed">{details.overview}</p>
           </section>
 
+          <NetflixSyncPanel mediaType={type} tmdbId={id} />
+
           <UserReviewPanel
             mediaType={type}
             tmdbId={id}
@@ -156,7 +159,7 @@ export function MediaDetail() {
                     className="min-w-[120px] max-w-[120px] flex flex-col gap-2 group/person"
                   >
                     <img 
-                      src={getTmdbImageUrl(person.profilePath, "profile") || "/favicon.svg"} 
+                      src={getTmdbImageUrl(person.profilePath, "profile") || "/icons/mediahub-192.png"}
                       alt={person.name} 
                       className="w-full aspect-[2/3] object-cover rounded-lg bg-muted transition-transform group-hover/person:scale-[1.02]"
                     />
@@ -238,7 +241,7 @@ export function MediaDetail() {
       </div>
 
       {type === "tv" && details.seasons && details.seasons.length > 0 && (
-        <SeasonsPanel tmdbId={id} seasons={details.seasons} />
+        <SeasonsPanel tmdbId={id} seasons={details.seasons} ended={details.status === "Ended"} />
       )}
 
       {similar?.results && similar.results.length > 0 && (
