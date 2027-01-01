@@ -11,6 +11,7 @@ type NavLink = { href: string; label: string; icon: LucideIcon; match?: (path: s
 
 const mainNavLinks: NavLink[] = [
   { href: "/", label: "Tracking", icon: Bookmark, match: (path: string) => path === "/" || path === "/lists" || path === "/watchlist" },
+  { href: "/lists/collections", label: "My lists", icon: List, match: (path: string) => path.startsWith("/lists/") },
   { href: "/browse", label: "Browse", icon: Compass },
   { href: "/discover", label: "Discover", icon: Sparkles },
   { href: "/stats", label: "Stats", icon: BarChart2 },
@@ -118,7 +119,7 @@ export function Navbar({ isBooks }: { isBooks: boolean }) {
         </div>
         <nav aria-label={isBooks ? "Book navigation" : "Main navigation"} className={cn(
           "col-span-2 row-start-2 grid gap-1 pb-2 md:col-span-1 md:col-start-2 md:row-start-1 md:flex md:gap-4 md:pb-0 lg:gap-6",
-          isBooks ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-4",
+          isBooks ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-5",
         )}>
           {activeNavLinks.map((link) => {
             const Icon = link.icon;
@@ -130,10 +131,9 @@ export function Navbar({ isBooks }: { isBooks: boolean }) {
                 href={link.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "justify-center whitespace-nowrap py-2 text-xs sm:text-sm md:justify-start",
+                  "justify-center whitespace-nowrap border-b-2 border-transparent py-2 text-xs sm:text-sm md:justify-start",
                   navLinkClass(link.href, match),
-                  isBooks && "border-b-2 border-transparent",
-                  isBooks && active && "border-primary text-primary hover:text-primary",
+                  active && "border-primary text-primary hover:text-primary",
                 )}
               >
                 <Icon className="mr-1 hidden h-4 w-4 shrink-0 min-[420px]:block md:mr-2" />

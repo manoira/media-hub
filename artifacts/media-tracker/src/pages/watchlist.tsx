@@ -133,9 +133,9 @@ export function WatchlistContent() {
 
   return (
     <ListsSectionLayout
-      activeSection="tracking"
       contextTabs={
         <StatusFilterPills
+          options={STATUS_OPTIONS}
           selected={filters.statuses}
           onChange={(statuses) => updateFilters({ statuses })}
         />

@@ -14,13 +14,15 @@ interface SortOption {
 }
 
 interface SharedFilterBarProps {
-  mediaType: MediaTypeTab;
-  onMediaTypeChange: (type: MediaTypeTab) => void;
+  mediaType?: MediaTypeTab;
+  onMediaTypeChange?: (type: MediaTypeTab) => void;
   itemCount: number;
   itemLabel?: string;
   searchQuery: string;
   onSearchChange: (query: string) => void;
   searchPlaceholder?: string;
+  searchAriaLabel?: string;
+  leading?: ReactNode;
   viewMode?: ListViewMode;
   onViewModeChange?: (mode: ListViewMode) => void;
   sortLabel: string;
@@ -41,6 +43,8 @@ export function SharedFilterBar({
   searchQuery,
   onSearchChange,
   searchPlaceholder = "Search...",
+  searchAriaLabel,
+  leading,
   viewMode,
   onViewModeChange,
   sortLabel,
@@ -59,33 +63,38 @@ export function SharedFilterBar({
         className,
       )}
     >
-      <div className="flex rounded-lg border border-border/40 bg-muted/50 p-1">
-        {(["all", "movie", "tv"] as const).map((type) => (
-          <Button
-            key={type}
-            type="button"
-            size="sm"
-            variant={mediaType === type ? "secondary" : "ghost"}
-            className="h-7 px-3 text-xs"
-            onClick={() => onMediaTypeChange(type)}
-          >
-            {type === "all" ? "All" : type === "movie" ? "Movies" : "TV-Series"}
-          </Button>
-        ))}
-      </div>
+      {mediaType && onMediaTypeChange ? (
+        <div className="flex rounded-lg border border-border/40 bg-muted/50 p-1">
+          {(["all", "movie", "tv"] as const).map((type) => (
+            <Button
+              key={type}
+              type="button"
+              size="sm"
+              variant={mediaType === type ? "secondary" : "ghost"}
+              className="h-7 px-3 text-xs"
+              onClick={() => onMediaTypeChange(type)}
+            >
+              {type === "all" ? "All" : type === "movie" ? "Movies" : "TV-Series"}
+            </Button>
+          ))}
+        </div>
+      ) : null}
 
-      <span className="text-xs font-medium text-muted-foreground">
+      {leading}
+
+      <span className="text-xs font-medium text-muted-foreground" aria-live="polite">
         {itemCount} {itemLabel}
       </span>
 
       <div className="relative min-w-[220px] flex-1">
-        <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
         <Input
           type="search"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={searchPlaceholder}
-          className="h-8 border-border/40 bg-muted/30 pl-9 pr-8 text-xs"
+          aria-label={searchAriaLabel}
+          className="h-8 border-border/40 bg-muted/30 pl-9 pr-8 text-xs [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
         />
         {searchQuery ? (
           <button
